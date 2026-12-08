@@ -11,7 +11,7 @@ public sealed class InboxDocumentStorage : IDocumentStorage
     {
         Directory.CreateDirectory(InboxPath);
 
-        // fixed it: strip any directory parts from the filename, otherwise something like ../../etc/passwd would escape the inbox
+        // strip any directory parts from the filename, otherwise something like ../../etc/passwd would escape the inbox
         var safeName = Path.GetFileName(fileName);
         var storedPath = Path.Combine(InboxPath, $"{Guid.NewGuid():N}_{safeName}");
 

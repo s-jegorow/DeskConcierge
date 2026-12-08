@@ -55,7 +55,7 @@ public sealed class DocumentReprocessor
             document.Relocate(archivedPath);
 
             await _repository.UpdateAsync(document, cancellationToken);
-            _logger.LogInformation("reprocessed {Id} → {ArchivedPath}", document.Id, archivedPath);
+            _logger.LogInformation("reprocessed {Id} -> {ArchivedPath}", document.Id, archivedPath);
             reprocessed++;
         }
 

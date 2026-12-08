@@ -16,7 +16,6 @@
     --text-muted:   #6b6860;
     --text-dim:     #9a9690;
     --accent:       #8a3a2f;
-    --accent-border:#8a3a2f;
     --font-ui:      system-ui, -apple-system, "Segoe UI", sans-serif;
     --font-serif:   Georgia, "Iowan Old Style", "Times New Roman", serif;
     --font-mono:    ui-monospace, "SF Mono", Menlo, "Courier New", monospace;
@@ -33,7 +32,6 @@
       --text-muted:   #9a9690;
       --text-dim:     #6b6860;
       --accent:       #b85a4a;
-      --accent-border:#b85a4a;
     }
   }
 
@@ -50,7 +48,6 @@
     overflow: hidden;
   }
 
-  /* ── Header ── */
   .header {
     display: flex;
     align-items: center;
@@ -97,14 +94,12 @@
   .btn-upload:hover { background: var(--bg-row-hover); }
   .btn-upload:disabled { color: var(--text-dim); cursor: default; }
 
-  /* ── Main layout ── */
   .main {
     display: flex;
     flex: 1;
     overflow: hidden;
   }
 
-  /* ── List panel ── */
   .list-panel {
     width: 300px;
     flex-shrink: 0;
@@ -247,7 +242,7 @@
   }
   .doc-item:hover { background: var(--bg-row-hover); }
   .doc-item.selected { background: var(--bg-row-sel); }
-  .doc-item.action-required { border-left-color: var(--accent-border); }
+  .doc-item.action-required { border-left-color: var(--accent); }
 
   .doc-item-sender {
     font-weight: 600;
@@ -270,7 +265,6 @@
     text-align: center;
   }
 
-  /* ── Detail panel ── */
   .detail-panel {
     flex: 1;
     overflow-y: auto;
@@ -309,7 +303,7 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--accent);
-    border-left: 2px solid var(--accent-border);
+    border-left: 2px solid var(--accent);
     padding-left: 7px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -360,11 +354,11 @@
     font-size: 12px;
   }
 
-  .termine-list {
+  .appointments-list {
     list-style: none;
     border-top: 1px solid var(--border-light);
   }
-  .termine-list li {
+  .appointments-list li {
     display: flex;
     gap: 16px;
     padding: 6px 0;
@@ -372,14 +366,14 @@
     font-size: 12px;
     line-height: 1.4;
   }
-  .termine-list .t-date {
+  .appointments-list .t-date {
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--text-muted);
     flex-shrink: 0;
     width: 90px;
   }
-  .termine-list .t-subject { color: var(--text); }
+  .appointments-list .t-subject { color: var(--text); }
 
   .ocr-text {
     font-family: var(--font-serif);
@@ -478,7 +472,7 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-// upload timestamp (ISO) → DD.MM.YYYY for display
+// upload timestamp (ISO) -> DD.MM.YYYY for display
 function fmtDate(iso) {
   const d = new Date(iso);
   if (isNaN(d)) return "";
@@ -509,10 +503,10 @@ function mapDoc(d) {
     ocrConfidence: d.ocrConfidence,
     summary: d.summary || "",
     actionRequired: d.actionRequired === true,
-    betrag: d.amount || null,
+    amount: d.amount || null,
     iban: d.iban || null,
     invoiceNumber: d.invoiceNumber || null,
-    termine: Array.isArray(d.appointments) ? d.appointments : [],
+    appointments: Array.isArray(d.appointments) ? d.appointments : [],
     ocrText: d.ocrText || ""
   };
 }
@@ -546,7 +540,7 @@ function getFilteredDocs() {
     if (onlyAction && !doc.actionRequired) return false;
     if (q) {
       const haystack = [
-        doc.sender, doc.type, doc.summary, doc.betrag,
+        doc.sender, doc.type, doc.summary, doc.amount,
         doc.iban, doc.invoiceNumber, doc.docDate, doc.dateDisplay, doc.ocrText
       ].map(v => (v || "").toLowerCase()).join(" ");
       if (!haystack.includes(q)) return false;
@@ -631,15 +625,15 @@ function renderDetail(doc) {
     ? `<div class="summary-text">${esc(doc.summary)}</div>`
     : `<div class="summary-text na">Keine Zusammenfassung.</div>`;
 
-  let termineHtml = "";
-  if (doc.termine.length > 0) {
-    const items = doc.termine.map(t =>
+  let appointmentsHtml = "";
+  if (doc.appointments.length > 0) {
+    const items = doc.appointments.map(t =>
       `<li><span class="t-date">${esc(t.date)}</span><span class="t-subject">${esc(t.subject)}</span></li>`
     ).join("");
-    termineHtml = `
+    appointmentsHtml = `
       <div class="section">
         <div class="section-title">Fristen &amp; Termine</div>
-        <ul class="termine-list">${items}</ul>
+        <ul class="appointments-list">${items}</ul>
       </div>`;
   }
 
@@ -664,13 +658,13 @@ function renderDetail(doc) {
       <div class="section-title">Felder</div>
       <dl class="field-list">
         ${field("Dokumentdatum", doc.docDate)}
-        ${field("Betrag", doc.betrag ? doc.betrag + " EUR" : null)}
+        ${field("Betrag", doc.amount ? doc.amount + " EUR" : null)}
         ${field("IBAN", doc.iban)}
         ${field("Rechnungsnr.", doc.invoiceNumber)}
       </dl>
     </div>
 
-    ${termineHtml}
+    ${appointmentsHtml}
 
     <div class="section">
       <div class="section-title">Volltext</div>
@@ -727,7 +721,6 @@ async function loadDocuments() {
   applyFilters();
 }
 
-// ── search box ──
 const searchInput = document.getElementById("search-input");
 searchInput.addEventListener("input", () => {
   document.getElementById("search-clear").classList.toggle("visible", searchInput.value.length > 0);
@@ -739,11 +732,9 @@ document.getElementById("search-clear").addEventListener("click", () => {
   applyFilters();
 });
 
-// ── filters / grouping ──
 ["filter-type", "filter-year", "filter-action", "group-by"].forEach(id =>
   document.getElementById(id).addEventListener("change", applyFilters));
 
-// ── upload ──
 const fileInput = document.getElementById("file-input");
 const uploadBtn = document.getElementById("upload-btn");
 uploadBtn.addEventListener("click", () => fileInput.click());
@@ -773,7 +764,6 @@ fileInput.addEventListener("change", async () => {
   }
 });
 
-// ── init ──
 loadDocuments().catch(() => {
   document.getElementById("detail-panel").innerHTML =
     `<p class="detail-empty">Dokumente konnten nicht geladen werden.</p>`;

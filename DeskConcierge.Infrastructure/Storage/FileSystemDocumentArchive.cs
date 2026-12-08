@@ -11,7 +11,7 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
     // TODO: store root hardcoded for now, move to config alongside the inbox path
     private const string StorePath = "store";
 
-    // relaxed encoder so umlauts stay readable in the sidecar instead of ü escapes
+    // relaxed encoder so umlauts stay readable in the sidecar instead of \u00fc escapes
     private static readonly JsonSerializerOptions SidecarJson = new()
     {
         WriteIndented = true,

@@ -48,7 +48,7 @@ public sealed class DocumentIntakeService
         // hash before writing, so a duplicate never touches the inbox
         content.Position = 0;
         var storedPath = await _storage.SaveAsync(content, fileName, cancellationToken);
-        _logger.LogInformation("stored {FileName} → {Path}", fileName, storedPath);
+        _logger.LogInformation("stored {FileName} -> {Path}", fileName, storedPath);
 
         var document = new Document(storedPath, hash);
 
@@ -74,7 +74,7 @@ public sealed class DocumentIntakeService
         document.Relocate(archivedPath);
 
         await _repository.AddAsync(document, cancellationToken);
-        _logger.LogInformation("ingested {FileName} → {ArchivedPath} (ocr {Confidence:P0})", fileName, archivedPath, ocr.MeanConfidence / 100f);
+        _logger.LogInformation("ingested {FileName} -> {ArchivedPath} (ocr {Confidence:P0})", fileName, archivedPath, ocr.MeanConfidence / 100f);
         return new IngestResult(IngestOutcome.Created, document);
     }
 }

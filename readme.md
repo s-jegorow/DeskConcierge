@@ -1,6 +1,6 @@
 # DeskConcierge
 
-A small tool for household mail. Upload a letter and the DeskConcierge runs OCR, pulls the obvious
+A small tool for household mail. Upload a letter and DeskConcierge runs OCR, pulls the obvious
 fields with regex, lets a local LLM read the rest (who sent it, what it is all about, any
 deadlines), and files the original into a folder structure you can actually navigate.
 Files stay the source of truth, the database is just a throwaway index.
@@ -8,7 +8,7 @@ Files stay the source of truth, the database is just a throwaway index.
 
 ## how it works
 
-`ingest → OCR → heuristics → LLM → archive → happy user`
+`ingest -> OCR -> heuristics -> LLM -> archive -> happy user`
 
 - **ingest**: upload, hash, dedup, drop in `inbox/`
 - **OCR**: Tesseract (CLI), German + English, confidence per word
