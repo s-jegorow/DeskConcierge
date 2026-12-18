@@ -25,7 +25,6 @@ public static class ArchivePathBuilder
 
         var fileName = $"{date}_{senderSlug}_{reference}{NormalizeExtension(extension)}";
 
-        // forward slashes are fine on macOS/Linux/Windows; keeps the path deterministic for tests
         return $"{year}/{folder}/{fileName}";
     }
 

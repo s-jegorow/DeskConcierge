@@ -14,7 +14,6 @@ public sealed class TesseractOcrEngine : IOcrEngine
         _logger = logger;
     }
 
-    // shelling out to the tesseract CLI: most reliable on macOS; could swap for an in-process engine behind IOcrEngine
     public async Task<OcrResult> ReadAsync(string filePath, CancellationToken cancellationToken = default)
     {
         _logger.LogDebug("ocr start: {FilePath}", filePath);

@@ -11,7 +11,6 @@ public sealed class Document
     public string? OcrText { get; private set; }
     public float? OcrConfidence { get; private set; }
 
-    // flat columns on the document for now, own extraction table can come later
     public string? Iban { get; private set; }
     public float? IbanConfidence { get; private set; }
     public string? Date { get; private set; }
@@ -21,7 +20,7 @@ public sealed class Document
     public string? InvoiceNumber { get; private set; }
     public float? InvoiceNumberConfidence { get; private set; }
 
-    // llm understanding, flat for now: appointments as json (own table once the deadline worker needs it)
+    // llm fields, appointments stored as json
     public string? Sender { get; private set; }
     public string? DocumentType { get; private set; }
     public string? Summary { get; private set; }

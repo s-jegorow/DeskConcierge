@@ -26,7 +26,7 @@ public class FileSystemDocumentArchiveTests
             Assert.True(File.Exists(archivedPath));
             Assert.False(File.Exists(source));
             Assert.True(File.Exists(archivedPath + ".json"));
-            Assert.Contains(Path.Combine("2026", "Bürgeramt Musterstadt"), archivedPath);
+            Assert.Contains(Path.Combine(document.CreatedAt.Year.ToString(), "Bürgeramt Musterstadt"), archivedPath);
 
             var sidecar = await File.ReadAllTextAsync(archivedPath + ".json");
             Assert.Contains("Behördenbrief", sidecar);

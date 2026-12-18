@@ -39,7 +39,6 @@ public sealed class DocumentReprocessor
             document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
             document.ApplyExtraction(_extractor.Extract(ocr.Text));
 
-            // same fallback contract as intake: a model that's down must not block the rest
             try
             {
                 var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);

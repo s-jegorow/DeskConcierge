@@ -22,8 +22,8 @@ Files stay the source of truth, the database is just a throwaway index.
 you need:
 
 - .NET 9 SDK
-- Tesseract: `brew install tesseract tesseract-lang`
-- Ollama (the app, **not** the brew formula - that one ships without the runner) - `brew install --cask ollama`, then `ollama pull gemma3:12b`
+- Tesseract + poppler (for PDFs): `brew install tesseract tesseract-lang poppler`
+- Ollama: `brew install --cask ollama` (the plain brew formula didn't work for me), then `ollama pull gemma4:12b`
 
 then:
 
@@ -32,7 +32,7 @@ dotnet run --project DeskConcierge.Api
 ```
 
 open <http://localhost:5196> and drop in a scanned letter (image or PDF). the model is set in
-`DeskConcierge.Api/appsettings.json` under `Llm`. switch it by uncommenting another line.
+`DeskConcierge.Api/appsettings.json` under `Llm`. switch it by swapping which line is commented out.
 
 ## tests
 

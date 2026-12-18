@@ -6,32 +6,32 @@
 <title>DeskConcierge</title>
 <style>
   :root {
-    --bg:           #f5f4f2;
-    --bg-surface:   #ffffff;
+    --bg: #f5f4f2;
+    --bg-surface: #ffffff;
     --bg-row-hover: #eeede9;
-    --bg-row-sel:   #e6e4df;
-    --border:       #c8c5be;
+    --bg-row-sel: #e6e4df;
+    --border: #c8c5be;
     --border-light: #dddad3;
-    --text:         #1a1a18;
-    --text-muted:   #6b6860;
-    --text-dim:     #9a9690;
-    --accent:       #8a3a2f;
-    --font-ui:      system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-serif:   Georgia, "Iowan Old Style", "Times New Roman", serif;
-    --font-mono:    ui-monospace, "SF Mono", Menlo, "Courier New", monospace;
+    --text: #1a1a18;
+    --text-muted: #6b6860;
+    --text-dim: #9a9690;
+    --accent: #8a3a2f;
+    --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, "Courier New", monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg:           #1e1d1b;
-      --bg-surface:   #252422;
+      --bg: #1e1d1b;
+      --bg-surface: #252422;
       --bg-row-hover: #2e2c29;
-      --bg-row-sel:   #343230;
-      --border:       #3d3b37;
+      --bg-row-sel: #343230;
+      --border: #3d3b37;
       --border-light: #302e2b;
-      --text:         #e8e5df;
-      --text-muted:   #9a9690;
-      --text-dim:     #6b6860;
-      --accent:       #b85a4a;
+      --text: #e8e5df;
+      --text-muted: #9a9690;
+      --text-dim: #6b6860;
+      --accent: #b85a4a;
     }
   }
 
@@ -426,7 +426,7 @@
     <div class="list-toolbar">
       <div class="search-row">
         <div class="search-wrap">
-          <input type="text" class="search-input" id="search-input" placeholder="Suchen …">
+          <input type="text" class="search-input" id="search-input" placeholder="Suchen ...">
           <button class="search-clear" id="search-clear" title="Suche leeren">&#x2715;</button>
         </div>
       </div>
@@ -455,7 +455,7 @@
     <div class="list-body" id="list-body"></div>
   </nav>
   <section class="detail-panel" id="detail-panel">
-    <p class="detail-empty">Wird geladen …</p>
+    <p class="detail-empty">Wird geladen ...</p>
   </section>
 </div>
 
@@ -744,14 +744,14 @@ fileInput.addEventListener("change", async () => {
   data.append("file", fileInput.files[0]);
 
   uploadBtn.disabled = true;
-  setStatus("Wird verarbeitet …");
+  setStatus("Wird verarbeitet ...");
   try {
     const response = await fetch("/api/documents", { method: "POST", body: data });
     if (response.status === 201) {
       setStatus("Hinzugefügt.");
       selectedId = null; // let the newest land on top and get selected
     } else if (response.status === 409) {
-      setStatus("Duplikat – schon vorhanden.");
+      setStatus("Duplikat - schon vorhanden.");
     } else {
       setStatus("Fehler beim Upload (" + response.status + ").");
     }

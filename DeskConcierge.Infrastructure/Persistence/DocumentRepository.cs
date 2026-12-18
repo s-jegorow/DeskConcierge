@@ -32,7 +32,7 @@ public sealed class DocumentRepository : IDocumentRepository
 
     public async Task<IReadOnlyList<Document>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        // SQLite can't ORDER BY a DateTimeOffset, so we sort in memory; fine for a small archive
+        // SQLite can't ORDER BY a DateTimeOffset, so we sort in memory
         var documents = await _db.Documents
             .AsNoTracking()
             .ToListAsync(cancellationToken);

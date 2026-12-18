@@ -52,7 +52,6 @@ public sealed class DocumentIntakeService
 
         var document = new Document(storedPath, hash);
 
-        // ocr inline on upload for now; really a background worker's job
         var ocr = await _ocr.ReadAsync(storedPath, cancellationToken);
         document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
         document.ApplyExtraction(_extractor.Extract(ocr.Text));

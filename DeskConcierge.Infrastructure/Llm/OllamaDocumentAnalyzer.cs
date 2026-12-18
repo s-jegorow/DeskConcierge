@@ -51,7 +51,6 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
         return result;
     }
 
-    // parsing split out so it's testable without a running model
     public static DocumentAnalysis? Parse(string json)
     {
         var dto = JsonSerializer.Deserialize<AnalysisDto>(json);

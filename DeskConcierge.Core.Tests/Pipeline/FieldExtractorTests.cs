@@ -52,10 +52,13 @@ public class FieldExtractorTests
     public void Extract_PrefersFutureDateOverPast()
     {
         // past date appears first in text, should still return the future one (the deadline)
-        var fields = _extractor.Extract("Ausgestellt am 01.01.2026, Zahlungsziel 30.12.2026.");
+        // relative to today so the test doesn't expire
+        var issued = DateTime.Today.AddDays(-30).ToString("dd.MM.yyyy");
+        var due = DateTime.Today.AddDays(30).ToString("dd.MM.yyyy");
+        var fields = _extractor.Extract($"Ausgestellt am {issued}, Zahlungsziel {due}.");
 
         Assert.NotNull(fields.Date);
-        Assert.Equal("30.12.2026", fields.Date!.Value);
+        Assert.Equal(due, fields.Date!.Value);
     }
 
     [Fact]
