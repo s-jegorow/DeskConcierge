@@ -76,4 +76,9 @@ public sealed class Document
             ? JsonSerializer.Serialize(analysis.Appointments)
             : null;
     }
+
+    public Appointment[] GetAppointments()
+        => string.IsNullOrEmpty(AppointmentsJson)
+            ? []
+            : JsonSerializer.Deserialize<Appointment[]>(AppointmentsJson) ?? [];
 }

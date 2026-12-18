@@ -36,6 +36,7 @@ public sealed class DocumentIntakeService
 
     public async Task<IngestResult> IngestAsync(Stream content, string fileName, CancellationToken cancellationToken = default)
     {
+        // hash before writing, so a duplicate never touches the inbox
         var hash = Sha256Hasher.Compute(content);
 
         var existing = await _repository.FindByHashAsync(hash, cancellationToken);
@@ -45,7 +46,6 @@ public sealed class DocumentIntakeService
             return new IngestResult(IngestOutcome.Duplicate, existing);
         }
 
-        // hash before writing, so a duplicate never touches the inbox
         content.Position = 0;
         var storedPath = await _storage.SaveAsync(content, fileName, cancellationToken);
         _logger.LogInformation("stored {FileName} -> {Path}", fileName, storedPath);

@@ -49,9 +49,7 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
     // open format next to the original: readable without the app, lets the db be rebuilt
     private static async Task WriteSidecarAsync(Document document, string target, CancellationToken cancellationToken)
     {
-        Appointment[] appointments = string.IsNullOrEmpty(document.AppointmentsJson)
-            ? []
-            : JsonSerializer.Deserialize<Appointment[]>(document.AppointmentsJson) ?? [];
+        var appointments = document.GetAppointments();
 
         var sidecar = new
         {

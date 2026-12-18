@@ -7,8 +7,16 @@ using Xunit;
 
 namespace DeskConcierge.Core.Tests.Application;
 
-public class DocumentReprocessorTests
+public class DocumentReprocessorTests : IDisposable
 {
+    private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "deskconcierge-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempRoot))
+            Directory.Delete(_tempRoot, recursive: true);
+    }
+
     [Fact]
     public async Task ReprocessInboxAsync_InboxLeftover_ArchivesAndUpdates()
     {
@@ -55,9 +63,9 @@ public class DocumentReprocessorTests
         Assert.Equal(0, archive.FileCount);
     }
 
-    private static string CreateTempFile(string subfolder, string fileName)
+    private string CreateTempFile(string subfolder, string fileName)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "deskconcierge-tests", Guid.NewGuid().ToString("N"), subfolder);
+        var dir = Path.Combine(_tempRoot, subfolder);
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, fileName);
         File.WriteAllText(path, "x");

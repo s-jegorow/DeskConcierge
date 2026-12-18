@@ -1,7 +1,5 @@
-using System.Text.Json;
 using DeskConcierge.Core.Abstractions;
 using DeskConcierge.Core.Application;
-using DeskConcierge.Core.Domain;
 using DeskConcierge.Core.Pipeline;
 using DeskConcierge.Infrastructure.Llm;
 using DeskConcierge.Infrastructure.Ocr;
@@ -29,7 +27,7 @@ builder.Services.AddScoped<DocumentReprocessor>();
 
 var ollamaOptions = builder.Configuration.GetSection("Llm").Get<OllamaOptions>() ?? new OllamaOptions();
 builder.Services.AddSingleton(ollamaOptions);
-builder.Services.AddHttpClient<IDocumentAnalyzer, OllamaDocumentAnalyzer>();
+builder.Services.AddHttpClient<IDocumentAnalyzer, OllamaDocumentAnalyzer>(client => client.Timeout = TimeSpan.FromMinutes(5));
 
 var app = builder.Build();
 
@@ -88,7 +86,7 @@ app.MapGet("/api/documents", async (IDocumentRepository repository, Cancellation
         d.DocumentType,
         d.Summary,
         d.ActionRequired,
-        Appointments = ParseAppointments(d.AppointmentsJson),
+        Appointments = d.GetAppointments(),
         // full text so the frontend can search across it; move to a server-side query/FTS once the archive grows
         d.OcrText
     });
@@ -127,7 +125,7 @@ app.MapGet("/api/documents/{id:guid}", async (Guid id, IDocumentRepository repos
             document.DocumentType,
             document.Summary,
             document.ActionRequired,
-            Appointments = ParseAppointments(document.AppointmentsJson)
+            Appointments = document.GetAppointments()
         });
 });
 
@@ -142,8 +140,14 @@ app.MapGet("/api/documents/{id:guid}/original", async (Guid id, IDocumentReposit
     return Results.File(stream, ContentTypeFor(document.OriginalPath), Path.GetFileName(document.OriginalPath), enableRangeProcessing: true);
 });
 
-static Appointment[] ParseAppointments(string? json)
-    => string.IsNullOrEmpty(json) ? [] : JsonSerializer.Deserialize<Appointment[]>(json) ?? [];
+// smoke test for the llm stage: paste ocr text, see what the model makes of it
+app.MapPost("/api/analyze", async (AnalyzeRequest body, IDocumentAnalyzer analyzer, CancellationToken ct) =>
+{
+    var analysis = await analyzer.AnalyzeAsync(body.Text, ct);
+    return analysis is null ? Results.NoContent() : Results.Ok(analysis);
+});
+
+app.Run();
 
 static string ContentTypeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
 {
@@ -154,14 +158,5 @@ static string ContentTypeFor(string path) => Path.GetExtension(path).ToLowerInva
     ".webp" => "image/webp",
     _ => "application/octet-stream"
 };
-
-// smoke test for the llm stage: paste ocr text, see what the model makes of it
-app.MapPost("/api/analyze", async (AnalyzeRequest body, IDocumentAnalyzer analyzer, CancellationToken ct) =>
-{
-    var analysis = await analyzer.AnalyzeAsync(body.Text, ct);
-    return analysis is null ? Results.NoContent() : Results.Ok(analysis);
-});
-
-app.Run();
 
 record AnalyzeRequest(string Text);
