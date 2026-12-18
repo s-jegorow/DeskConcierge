@@ -98,6 +98,21 @@ public class DocumentIntakeServiceTests
         Assert.Null(result.Document.Sender);
     }
 
+    [Fact]
+    public async Task IngestAsync_OcrFails_RemovesInboxFile()
+    {
+        var repository = new FakeRepository();
+        var storage = new FakeStorage();
+        var service = new DocumentIntakeService(repository, storage, new FakeOcrEngine(throws: true),
+            new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.IngestAsync(content, "scan.pdf"));
+
+        Assert.Equal(new[] { "/inbox/scan.pdf" }, storage.Deleted);
+        Assert.Empty(repository.Saved);
+    }
+
     private sealed class FakeDocumentAnalyzer : IDocumentAnalyzer
     {
         private readonly DocumentAnalysis? _analysis;
@@ -153,25 +168,35 @@ public class DocumentIntakeServiceTests
     private sealed class FakeStorage : IDocumentStorage
     {
         public int SaveCount { get; private set; }
+        public List<string> Deleted { get; } = new();
 
         public Task<string> SaveAsync(Stream content, string fileName, CancellationToken cancellationToken = default)
         {
             SaveCount++;
             return Task.FromResult($"/inbox/{fileName}");
         }
+
+        public void Delete(string path) => Deleted.Add(path);
     }
 
     private sealed class FakeOcrEngine : IOcrEngine
     {
         private readonly string _text;
+        private readonly bool _throws;
 
-        public FakeOcrEngine(string text = "hello world") => _text = text;
+        public FakeOcrEngine(string text = "hello world", bool throws = false)
+        {
+            _text = text;
+            _throws = throws;
+        }
 
         public int ReadCount { get; private set; }
 
         public Task<OcrResult> ReadAsync(string filePath, CancellationToken cancellationToken = default)
         {
             ReadCount++;
+            if (_throws)
+                throw new InvalidOperationException("tesseract missing");
             return Task.FromResult(new OcrResult(_text, 95f));
         }
     }

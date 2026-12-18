@@ -50,30 +50,39 @@ public sealed class DocumentIntakeService
         var storedPath = await _storage.SaveAsync(content, fileName, cancellationToken);
         _logger.LogInformation("stored {FileName} -> {Path}", fileName, storedPath);
 
-        var document = new Document(storedPath, hash);
-
-        var ocr = await _ocr.ReadAsync(storedPath, cancellationToken);
-        document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
-        document.ApplyExtraction(_extractor.Extract(ocr.Text));
-
-        // llm understanding is a fallback, so a model that's down must not sink the upload
         try
         {
-            var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);
-            if (analysis is not null)
-                document.ApplyAnalysis(analysis);
+            var document = new Document(storedPath, hash);
+
+            var ocr = await _ocr.ReadAsync(storedPath, cancellationToken);
+            document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
+            document.ApplyExtraction(_extractor.Extract(ocr.Text));
+
+            // llm understanding is a fallback, so a model that's down must not sink the upload
+            try
+            {
+                var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);
+                if (analysis is not null)
+                    document.ApplyAnalysis(analysis);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "llm analysis failed for {FileName}, document saved without analysis", fileName);
+            }
+
+            // move the original out of the inbox into the readable archive + drop a sidecar
+            var archivedPath = await _archive.FileAsync(document, cancellationToken);
+            document.Relocate(archivedPath);
+
+            await _repository.AddAsync(document, cancellationToken);
+            _logger.LogInformation("ingested {FileName} -> {ArchivedPath} (ocr {Confidence:P0})", fileName, archivedPath, ocr.MeanConfidence / 100f);
+            return new IngestResult(IngestOutcome.Created, document);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch
         {
-            _logger.LogWarning(ex, "llm analysis failed for {FileName}, document saved without analysis", fileName);
+            _logger.LogWarning("processing failed for {FileName}, removing it from the inbox", fileName);
+            _storage.Delete(storedPath);
+            throw;
         }
-
-        // move the original out of the inbox into the readable archive + drop a sidecar
-        var archivedPath = await _archive.FileAsync(document, cancellationToken);
-        document.Relocate(archivedPath);
-
-        await _repository.AddAsync(document, cancellationToken);
-        _logger.LogInformation("ingested {FileName} -> {ArchivedPath} (ocr {Confidence:P0})", fileName, archivedPath, ocr.MeanConfidence / 100f);
-        return new IngestResult(IngestOutcome.Created, document);
     }
 }

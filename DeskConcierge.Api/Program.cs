@@ -5,17 +5,27 @@ using DeskConcierge.Infrastructure.Llm;
 using DeskConcierge.Infrastructure.Ocr;
 using DeskConcierge.Infrastructure.Persistence;
 using DeskConcierge.Infrastructure.Storage;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 
-var connectionString = builder.Configuration.GetConnectionString("DeskConcierge")
-    ?? "Data Source=deskconcierge.db";
+var contentRoot = builder.Environment.ContentRootPath;
+
+var dbConnection = new SqliteConnectionStringBuilder(
+    builder.Configuration.GetConnectionString("DeskConcierge") ?? "Data Source=data/deskconcierge.db");
+dbConnection.DataSource = Path.Combine(contentRoot, dbConnection.DataSource);
+Directory.CreateDirectory(Path.GetDirectoryName(dbConnection.DataSource)!);
 
 builder.Services.AddDbContext<DeskConciergeDbContext>(options =>
-    options.UseSqlite(connectionString));
+    options.UseSqlite(dbConnection.ConnectionString));
+
+var storageOptions = builder.Configuration.GetSection("Storage").Get<StorageOptions>() ?? new StorageOptions();
+storageOptions.InboxPath = Path.Combine(contentRoot, storageOptions.InboxPath);
+storageOptions.StorePath = Path.Combine(contentRoot, storageOptions.StorePath);
+builder.Services.AddSingleton(storageOptions);
 
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();
 builder.Services.AddScoped<IDocumentStorage, InboxDocumentStorage>();
@@ -30,6 +40,9 @@ builder.Services.AddSingleton(ollamaOptions);
 builder.Services.AddHttpClient<IDocumentAnalyzer, OllamaDocumentAnalyzer>(client => client.Timeout = TimeSpan.FromMinutes(5));
 
 var app = builder.Build();
+
+app.Logger.LogInformation("db: {Db}, inbox: {Inbox}, store: {Store}",
+    dbConnection.DataSource, storageOptions.InboxPath, storageOptions.StorePath);
 
 using (var scope = app.Services.CreateScope())
 {

@@ -10,11 +10,11 @@ Files stay the source of truth, the database is just a throwaway index.
 
 `ingest -> OCR -> heuristics -> LLM -> archive -> happy user`
 
-- **ingest**: upload, hash, dedup, drop in `inbox/`
+- **ingest**: upload, hash, dedup, drop in `data/inbox/`
 - **OCR**: Tesseract (CLI), German + English, confidence per word
 - **heuristics**: regex for IBAN (mod-97 checked), date, amount, invoice number, each with a confidence
 - **LLM**: local Ollama reads the OCR text and returns sender / type / summary / dates / action-needed as forced JSON
-- **archive**: original moves to `store/{year}/{sender}/{date}_{slug}_{ref}.ext`, with a JSON sidecar next to it
+- **archive**: original moves to `data/store/{year}/{sender}/{date}_{slug}_{ref}.ext`, with a JSON sidecar next to it
 
 
 ## running it
@@ -34,6 +34,9 @@ dotnet run --project DeskConcierge.Api
 open <http://localhost:5196> and drop in a scanned letter (image or PDF). the model is set in
 `DeskConcierge.Api/appsettings.json` under `Llm`. switch it by swapping which line is commented out.
 
+inbox, archive and the sqlite db live under `data/`, the paths are set in
+`DeskConcierge.Api/appsettings.json` under `Storage`.
+
 ## tests
 
 ```
@@ -44,7 +47,7 @@ xUnit. no running model needed, the LLM and OCR are faked.
 
 ## todo
 
-- [x] "view original" + full-text toggle in the frontend
-- [x] PDF input
-- [ ] reprocessing for already-archived docs (currently only re-runs the pipeline on inbox leftovers, not files already filed into `store/`)
-- [ ] image preprocessing: straighten/crop a crooked phone photo into a clean scan
+- reprocessing for already-archived docs (currently only re-runs the pipeline on inbox leftovers, not files already filed into `data/store/`)
+- image preprocessing: straighten/crop a crooked phone photo into a clean scan
+- run ocr + llm in the background, so the upload returns right away
+- rebuild the db from the json sidecars

@@ -18,7 +18,8 @@ public class FileSystemDocumentArchiveTests
         document.ApplyAnalysis(new DocumentAnalysis("Bürgeramt Musterstadt", "Behördenbrief", "Terminbestätigung Reisepass.",
             new[] { new Appointment("12.06.2026", "Termin") }, true));
 
-        var archive = new FileSystemDocumentArchive();
+        var store = Directory.CreateTempSubdirectory();
+        var archive = new FileSystemDocumentArchive(new StorageOptions { StorePath = store.FullName });
         var archivedPath = await archive.FileAsync(document);
 
         try
@@ -35,8 +36,7 @@ public class FileSystemDocumentArchiveTests
         finally
         {
             inbox.Delete(true);
-            if (Directory.Exists("store"))
-                Directory.Delete("store", recursive: true);
+            store.Delete(true);
         }
     }
 }

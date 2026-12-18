@@ -8,8 +8,7 @@ namespace DeskConcierge.Infrastructure.Storage;
 
 public sealed class FileSystemDocumentArchive : IDocumentArchive
 {
-    // TODO: store root hardcoded for now, move to config alongside the inbox path
-    private const string StorePath = "store";
+    private readonly string _storePath;
 
     // relaxed encoder so umlauts stay readable in the sidecar instead of \u00fc escapes
     private static readonly JsonSerializerOptions SidecarJson = new()
@@ -18,13 +17,18 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    public FileSystemDocumentArchive(StorageOptions options)
+    {
+        _storePath = options.StorePath;
+    }
+
     public async Task<string> FileAsync(Document document, CancellationToken cancellationToken = default)
     {
         var source = document.OriginalPath;
         var relative = ArchivePathBuilder.BuildRelativePath(
             document.CreatedAt, document.Sender, document.InvoiceNumber, document.ContentHash, Path.GetExtension(source));
 
-        var target = Path.Combine(StorePath, relative);
+        var target = Path.Combine(_storePath, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 
         // content hash already dedups identical uploads; guard anyway against a name clash

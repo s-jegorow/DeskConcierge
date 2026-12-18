@@ -20,6 +20,7 @@ Thumbs.db
 *.db-wal
 inbox/
 store/
+data/
 
 #Docs
 docs/
