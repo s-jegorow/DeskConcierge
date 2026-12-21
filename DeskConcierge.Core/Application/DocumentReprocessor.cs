@@ -1,6 +1,4 @@
 using DeskConcierge.Core.Abstractions;
-using DeskConcierge.Core.Domain;
-using DeskConcierge.Core.Pipeline;
 using Microsoft.Extensions.Logging;
 
 namespace DeskConcierge.Core.Application;
@@ -9,19 +7,13 @@ namespace DeskConcierge.Core.Application;
 public sealed class DocumentReprocessor
 {
     private readonly IDocumentRepository _repository;
-    private readonly IOcrEngine _ocr;
-    private readonly FieldExtractor _extractor;
-    private readonly IDocumentAnalyzer _analyzer;
-    private readonly IDocumentArchive _archive;
+    private readonly DocumentPipeline _pipeline;
     private readonly ILogger<DocumentReprocessor> _logger;
 
-    public DocumentReprocessor(IDocumentRepository repository, IOcrEngine ocr, FieldExtractor extractor, IDocumentAnalyzer analyzer, IDocumentArchive archive, ILogger<DocumentReprocessor> logger)
+    public DocumentReprocessor(IDocumentRepository repository, DocumentPipeline pipeline, ILogger<DocumentReprocessor> logger)
     {
         _repository = repository;
-        _ocr = ocr;
-        _extractor = extractor;
-        _analyzer = analyzer;
-        _archive = archive;
+        _pipeline = pipeline;
         _logger = logger;
     }
 
@@ -35,26 +27,10 @@ public sealed class DocumentReprocessor
         var reprocessed = 0;
         foreach (var document in leftovers)
         {
-            var ocr = await _ocr.ReadAsync(document.OriginalPath, cancellationToken);
-            document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
-            document.ApplyExtraction(_extractor.Extract(ocr.Text));
-
-            try
-            {
-                var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);
-                if (analysis is not null)
-                    document.ApplyAnalysis(analysis);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "llm analysis failed for {Path} during reprocessing", document.OriginalPath);
-            }
-
-            var archivedPath = await _archive.FileAsync(document, cancellationToken);
-            document.Relocate(archivedPath);
+            await _pipeline.ProcessAsync(document, cancellationToken);
 
             await _repository.UpdateAsync(document, cancellationToken);
-            _logger.LogInformation("reprocessed {Id} -> {ArchivedPath}", document.Id, archivedPath);
+            _logger.LogInformation("reprocessed {Id} -> {ArchivedPath}", document.Id, document.OriginalPath);
             reprocessed++;
         }
 

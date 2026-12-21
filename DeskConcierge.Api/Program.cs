@@ -32,6 +32,7 @@ builder.Services.AddScoped<IDocumentStorage, InboxDocumentStorage>();
 builder.Services.AddScoped<IDocumentArchive, FileSystemDocumentArchive>();
 builder.Services.AddScoped<IOcrEngine, TesseractOcrEngine>();
 builder.Services.AddScoped<FieldExtractor>();
+builder.Services.AddScoped<DocumentPipeline>();
 builder.Services.AddScoped<DocumentIntakeService>();
 builder.Services.AddScoped<DocumentReprocessor>();
 
@@ -150,7 +151,7 @@ app.MapGet("/api/documents/{id:guid}/original", async (Guid id, IDocumentReposit
         return Results.NotFound();
 
     var stream = File.OpenRead(document.OriginalPath);
-    return Results.File(stream, ContentTypeFor(document.OriginalPath), Path.GetFileName(document.OriginalPath), enableRangeProcessing: true);
+    return Results.File(stream, ContentTypeFor(document.OriginalPath), enableRangeProcessing: true);
 });
 
 // smoke test for the llm stage: paste ocr text, see what the model makes of it

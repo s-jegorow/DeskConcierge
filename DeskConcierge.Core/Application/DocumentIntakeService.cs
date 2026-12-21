@@ -17,20 +17,14 @@ public sealed class DocumentIntakeService
 {
     private readonly IDocumentRepository _repository;
     private readonly IDocumentStorage _storage;
-    private readonly IOcrEngine _ocr;
-    private readonly FieldExtractor _extractor;
-    private readonly IDocumentAnalyzer _analyzer;
-    private readonly IDocumentArchive _archive;
+    private readonly DocumentPipeline _pipeline;
     private readonly ILogger<DocumentIntakeService> _logger;
 
-    public DocumentIntakeService(IDocumentRepository repository, IDocumentStorage storage, IOcrEngine ocr, FieldExtractor extractor, IDocumentAnalyzer analyzer, IDocumentArchive archive, ILogger<DocumentIntakeService> logger)
+    public DocumentIntakeService(IDocumentRepository repository, IDocumentStorage storage, DocumentPipeline pipeline, ILogger<DocumentIntakeService> logger)
     {
         _repository = repository;
         _storage = storage;
-        _ocr = ocr;
-        _extractor = extractor;
-        _analyzer = analyzer;
-        _archive = archive;
+        _pipeline = pipeline;
         _logger = logger;
     }
 
@@ -53,29 +47,10 @@ public sealed class DocumentIntakeService
         try
         {
             var document = new Document(storedPath, hash);
-
-            var ocr = await _ocr.ReadAsync(storedPath, cancellationToken);
-            document.ApplyOcr(ocr.Text, ocr.MeanConfidence);
-            document.ApplyExtraction(_extractor.Extract(ocr.Text));
-
-            // llm understanding is a fallback, so a model that's down must not sink the upload
-            try
-            {
-                var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);
-                if (analysis is not null)
-                    document.ApplyAnalysis(analysis);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "llm analysis failed for {FileName}, document saved without analysis", fileName);
-            }
-
-            // move the original out of the inbox into the readable archive + drop a sidecar
-            var archivedPath = await _archive.FileAsync(document, cancellationToken);
-            document.Relocate(archivedPath);
+            await _pipeline.ProcessAsync(document, cancellationToken);
 
             await _repository.AddAsync(document, cancellationToken);
-            _logger.LogInformation("ingested {FileName} -> {ArchivedPath} (ocr {Confidence:P0})", fileName, archivedPath, ocr.MeanConfidence / 100f);
+            _logger.LogInformation("ingested {FileName} -> {ArchivedPath} (ocr {Confidence:P0})", fileName, document.OriginalPath, document.OcrConfidence / 100f);
             return new IngestResult(IngestOutcome.Created, document);
         }
         catch

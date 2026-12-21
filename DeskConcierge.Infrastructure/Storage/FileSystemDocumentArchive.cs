@@ -50,7 +50,7 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
         return Path.Combine(dir, $"{name}_{suffix}{ext}");
     }
 
-    // open format next to the original: readable without the app, lets the db be rebuilt
+    // sidecar next to the original, so the db can be rebuilt from it
     private static async Task WriteSidecarAsync(Document document, string target, CancellationToken cancellationToken)
     {
         var appointments = document.GetAppointments();

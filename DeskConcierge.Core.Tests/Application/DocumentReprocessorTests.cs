@@ -24,7 +24,9 @@ public class DocumentReprocessorTests : IDisposable
         var document = new Document(inboxFile, "hash-1");
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentReprocessor>.Instance);
+        var reprocessor = new DocumentReprocessor(repository,
+            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
 
@@ -40,7 +42,9 @@ public class DocumentReprocessorTests : IDisposable
         var document = new Document("/store/2026/Acme/file.png", "hash-2");
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentReprocessor>.Instance);
+        var reprocessor = new DocumentReprocessor(repository,
+            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
 
@@ -55,7 +59,9 @@ public class DocumentReprocessorTests : IDisposable
         var document = new Document("/inbox/missing.png", "hash-3");
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentReprocessor>.Instance);
+        var reprocessor = new DocumentReprocessor(repository,
+            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
 

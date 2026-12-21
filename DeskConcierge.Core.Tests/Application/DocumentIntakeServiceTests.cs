@@ -18,7 +18,9 @@ public class DocumentIntakeServiceTests
         var repository = new FakeRepository();
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine();
-        var service = new DocumentIntakeService(repository, storage, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, storage,
+            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -40,7 +42,9 @@ public class DocumentIntakeServiceTests
         var repository = new FakeRepository(existing);
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine();
-        var service = new DocumentIntakeService(repository, storage, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, storage,
+            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -58,7 +62,9 @@ public class DocumentIntakeServiceTests
         var repository = new FakeRepository();
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine("Bitte zahlen auf DE89 3704 0044 0532 0130 00");
-        var service = new DocumentIntakeService(repository, storage, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, storage,
+            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -72,8 +78,9 @@ public class DocumentIntakeServiceTests
         var repository = new FakeRepository();
         var analysis = new DocumentAnalysis("Stadtwerke Musterstadt", "Rechnung", "Stromabrechnung.",
             new[] { new Appointment("30.06.2026", "Zahlungsziel") }, true);
-        var service = new DocumentIntakeService(repository, new FakeStorage(), new FakeOcrEngine(),
-            new FieldExtractor(), new FakeDocumentAnalyzer(analysis), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, new FakeStorage(),
+            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(analysis), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -87,8 +94,9 @@ public class DocumentIntakeServiceTests
     public async Task IngestAsync_AnalyzerThrows_StillCreatesDocument()
     {
         var repository = new FakeRepository();
-        var service = new DocumentIntakeService(repository, new FakeStorage(), new FakeOcrEngine(),
-            new FieldExtractor(), new FakeDocumentAnalyzer(throws: true), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, new FakeStorage(),
+            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(throws: true), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -103,8 +111,9 @@ public class DocumentIntakeServiceTests
     {
         var repository = new FakeRepository();
         var storage = new FakeStorage();
-        var service = new DocumentIntakeService(repository, storage, new FakeOcrEngine(throws: true),
-            new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, storage,
+            new DocumentPipeline(new FakeOcrEngine(throws: true), new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.IngestAsync(content, "scan.pdf"));

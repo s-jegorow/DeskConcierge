@@ -400,6 +400,44 @@
   }
   .original-link:hover { color: var(--text); }
 
+  .view-tabs {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .view-tab {
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-dim);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 0 0 6px;
+    margin-bottom: -1px;
+    cursor: pointer;
+  }
+  .view-tab:hover { color: var(--text-muted); }
+  .view-tab.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+
+  .original-frame {
+    width: 100%;
+    height: 80vh;
+    border: 1px solid var(--border-light);
+    background: var(--bg-surface);
+  }
+  .original-image {
+    display: block;
+    max-width: 100%;
+    border: 1px solid var(--border-light);
+  }
+
   .conf-note {
     font-size: 11px;
     color: var(--text-dim);
@@ -462,6 +500,7 @@
 <script>
 let docs = [];
 let selectedId = null;
+let detailView = "original";
 
 function esc(str) {
   if (str == null) return "";
@@ -506,6 +545,7 @@ function mapDoc(d) {
     amount: d.amount || null,
     iban: d.iban || null,
     invoiceNumber: d.invoiceNumber || null,
+    originalPath: d.originalPath || "",
     appointments: Array.isArray(d.appointments) ? d.appointments : [],
     ocrText: d.ocrText || ""
   };
@@ -642,6 +682,17 @@ function renderDetail(doc) {
     ? `<pre class="ocr-text">${esc(doc.ocrText)}</pre>`
     : `<div class="ocr-text na">Kein Text erkannt.</div>`;
 
+  const originalUrl = `/api/documents/${encodeURIComponent(doc.id)}/original`;
+  const originalHtml = doc.originalPath.toLowerCase().endsWith(".pdf")
+    ? `<iframe class="original-frame" src="${originalUrl}" title="Original"></iframe>`
+    : `<img class="original-image" src="${originalUrl}" alt="Original">`;
+
+  const viewHtml = detailView === "original"
+    ? `${originalHtml}
+       <a class="original-link" href="${originalUrl}" target="_blank" rel="noopener">Original ansehen</a>`
+    : `<div class="conf-note">OCR-Genauigkeit: ${conf}</div>
+       ${ocrHtml}`;
+
   panel.innerHTML = `
     <div class="detail-head">
       <div class="detail-sender">${esc(doc.sender)}</div>
@@ -667,13 +718,19 @@ function renderDetail(doc) {
     ${appointmentsHtml}
 
     <div class="section">
-      <div class="section-title">Volltext</div>
-      <div class="conf-note">OCR-Genauigkeit: ${conf}</div>
-      ${ocrHtml}
+      <div class="view-tabs">
+        <button class="view-tab${detailView === "original" ? " active" : ""}" data-view="original">Original</button>
+        <button class="view-tab${detailView === "text" ? " active" : ""}" data-view="text">Volltext</button>
+      </div>
+      ${viewHtml}
     </div>
-
-    <a class="original-link" href="/api/documents/${encodeURIComponent(doc.id)}/original" target="_blank" rel="noopener">Original ansehen</a>
   `;
+
+  panel.querySelectorAll(".view-tab").forEach(btn =>
+    btn.addEventListener("click", () => {
+      detailView = btn.dataset.view;
+      renderDetail(doc);
+    }));
 }
 
 function updateResultCount(filtered) {

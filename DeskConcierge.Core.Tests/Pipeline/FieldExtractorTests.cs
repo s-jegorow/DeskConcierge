@@ -38,13 +38,15 @@ public class FieldExtractorTests
     [Fact]
     public void Extract_SingleDate_HasHigherConfidenceThanAmbiguous()
     {
-        var single = _extractor.Extract("Rechnungsdatum: 30.06.2026");
-        var several = _extractor.Extract("Datum 01.01.2026, fällig am 15.02.2026.");
+        var date = DateTime.Today.AddDays(-10).ToString("dd.MM.yyyy");
+        var other = DateTime.Today.AddDays(-40).ToString("dd.MM.yyyy");
+        var single = _extractor.Extract($"Rechnungsdatum: {date}");
+        var several = _extractor.Extract($"Datum {date}, Lieferung am {other}.");
 
         Assert.NotNull(single.Date);
         Assert.NotNull(several.Date);
-        Assert.Equal("30.06.2026", single.Date!.Value);
-        Assert.Equal("01.01.2026", several.Date!.Value);
+        Assert.Equal(date, single.Date!.Value);
+        Assert.Equal(date, several.Date!.Value);
         Assert.True(single.Date.Confidence > several.Date.Confidence);
     }
 

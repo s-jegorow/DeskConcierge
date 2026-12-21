@@ -79,9 +79,9 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
         Felder:
         - absender: Firma, Behörde oder Person, die das Dokument schickt (meist im
           Briefkopf). null, wenn unklar.
-        - typ: Dokumentart in 1–2 Wörtern (z. B. Rechnung, Mahnung, Behördenbrief,
+        - typ: Dokumentart in 1-2 Wörtern (z. B. Rechnung, Mahnung, Behördenbrief,
           Versicherung, Vertrag, Werbung, Privatbrief). "Sonstiges", wenn unklar.
-        - zusammenfassung: 1–2 sachliche Sätze auf Deutsch, worum es geht.
+        - zusammenfassung: 1-2 sachliche Sätze auf Deutsch, worum es geht.
         - termine: alle Datumsangaben mit Bedeutung (Frist, Zahlungsziel, Termin) als
           { "datum": "TT.MM.JJJJ", "anlass": "kurz" }. Leere Liste, wenn keine.
         - handlungsbedarf: true, wenn der Empfänger handeln muss (zahlen, antworten,

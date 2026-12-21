@@ -75,7 +75,7 @@ public sealed class FieldExtractor
             catch (ArgumentOutOfRangeException) { } // discard invalid ocr dates like 32.13.2026
         }
 
-        // deadlines lie in the future; document/print dates lie in the past
+        // future dates are usually deadlines, past ones the letter date
         if (future.Count > 0)
             return new ExtractedField(future[0], MathF.Round(1f / future.Count, 2));
         if (past.Count > 0)
