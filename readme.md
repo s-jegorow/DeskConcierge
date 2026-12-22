@@ -31,14 +31,17 @@ then:
 dotnet run --project DeskConcierge.Api
 ```
 
-open <http://localhost:5196> and drop in a scanned letter (image or PDF). the model is set in
-`DeskConcierge.Api/appsettings.json` under `Llm`. switch it by swapping which line is commented out.
+open <http://localhost:5196> and drop in a scanned letter (image or PDF).
 
-inbox, archive and the sqlite db live under `data/`, the paths are set in
-`DeskConcierge.Api/appsettings.json` under `Storage`.
+## config
 
-the language (`de` or `en`) is set under `Language` in the same file. it switches the ui and the
-language the llm writes summaries in.
+everything lives in `DeskConcierge.Api/appsettings.json`:
+
+- `Language`: `de` or `en`, switches the ui and the language the llm writes summaries in
+- `Llm`: endpoint and model (swap which line is commented out), `Think` (off by default, a lot faster)
+  and `TimeoutMinutes`
+- `Ocr`: tesseract languages (`deu+eng`) and the dpi pdfs get rasterized at
+- `Storage` + `ConnectionStrings`: where inbox, archive and the sqlite db live, all under `data/` by default
 
 ## tests
 
@@ -53,3 +56,4 @@ xUnit. no running model needed, the LLM and OCR are faked.
 - reprocessing for already-archived docs (currently only re-runs the pipeline on inbox leftovers, not files already filed into `data/store/`)
 - image preprocessing: straighten/crop a crooked phone photo into a clean scan
 - rebuild the db from the json sidecars
+- ui improvements + maybe a logo
