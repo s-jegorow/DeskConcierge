@@ -19,7 +19,7 @@ public class DocumentIntakeServiceTests
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine();
         var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -43,7 +43,7 @@ public class DocumentIntakeServiceTests
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine();
         var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -63,7 +63,7 @@ public class DocumentIntakeServiceTests
         var storage = new FakeStorage();
         var ocr = new FakeOcrEngine("Bitte zahlen auf DE89 3704 0044 0532 0130 00");
         var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -79,7 +79,7 @@ public class DocumentIntakeServiceTests
         var analysis = new DocumentAnalysis("Stadtwerke Musterstadt", "Rechnung", "Stromabrechnung.",
             new[] { new Appointment("30.06.2026", "Zahlungsziel") }, true);
         var service = new DocumentIntakeService(repository, new FakeStorage(),
-            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(analysis), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(analysis), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -95,7 +95,7 @@ public class DocumentIntakeServiceTests
     {
         var repository = new FakeRepository();
         var service = new DocumentIntakeService(repository, new FakeStorage(),
-            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(throws: true), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(throws: true), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -112,7 +112,7 @@ public class DocumentIntakeServiceTests
         var repository = new FakeRepository();
         var storage = new FakeStorage();
         var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(new FakeOcrEngine(throws: true), new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(throws: true), new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
@@ -120,6 +120,22 @@ public class DocumentIntakeServiceTests
 
         Assert.Equal(new[] { "/inbox/scan.pdf" }, storage.Deleted);
         Assert.Empty(repository.Saved);
+    }
+
+    [Fact]
+    public async Task IngestAsync_PassesKnownSendersToAnalyzer()
+    {
+        var repository = new FakeRepository();
+        repository.Senders.Add("Stadtwerke Musterstadt");
+        var analyzer = new FakeDocumentAnalyzer();
+        var service = new DocumentIntakeService(repository, new FakeStorage(),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), analyzer, new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
+            NullLogger<DocumentIntakeService>.Instance);
+        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
+
+        await service.IngestAsync(content, "scan.pdf");
+
+        Assert.Equal(new[] { "Stadtwerke Musterstadt" }, analyzer.ReceivedSenders);
     }
 
     private sealed class FakeDocumentAnalyzer : IDocumentAnalyzer
@@ -133,8 +149,11 @@ public class DocumentIntakeServiceTests
             _throws = throws;
         }
 
-        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, CancellationToken cancellationToken = default)
+        public IReadOnlyList<string>? ReceivedSenders { get; private set; }
+
+        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
         {
+            ReceivedSenders = knownSenders;
             if (_throws)
                 throw new InvalidOperationException("model down");
             return Task.FromResult(_analysis);
@@ -154,6 +173,7 @@ public class DocumentIntakeServiceTests
         public FakeRepository(Document? existing = null) => _existing = existing;
 
         public List<Document> Saved { get; } = new();
+        public List<string> Senders { get; } = new();
 
         public Task AddAsync(Document document, CancellationToken cancellationToken = default)
         {
@@ -172,6 +192,9 @@ public class DocumentIntakeServiceTests
 
         public Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult(Saved.FirstOrDefault(d => d.Id == id));
+
+        public Task<IReadOnlyList<string>> GetSendersAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>(Senders);
     }
 
     private sealed class FakeStorage : IDocumentStorage

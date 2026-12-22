@@ -48,4 +48,14 @@ public sealed class DocumentRepository : IDocumentRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
     }
+
+    public async Task<IReadOnlyList<string>> GetSendersAsync(CancellationToken cancellationToken = default)
+    {
+        return await _db.Documents
+            .Where(d => d.Sender != null)
+            .Select(d => d.Sender!)
+            .Distinct()
+            .OrderBy(s => s)
+            .ToListAsync(cancellationToken);
+    }
 }

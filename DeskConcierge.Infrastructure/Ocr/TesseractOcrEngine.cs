@@ -7,10 +7,14 @@ namespace DeskConcierge.Infrastructure.Ocr;
 
 public sealed class TesseractOcrEngine : IOcrEngine
 {
+    private readonly string _languages;
+    private readonly int _pdfDpi;
     private readonly ILogger<TesseractOcrEngine> _logger;
 
-    public TesseractOcrEngine(ILogger<TesseractOcrEngine> logger)
+    public TesseractOcrEngine(OcrOptions options, ILogger<TesseractOcrEngine> logger)
     {
+        _languages = options.Languages;
+        _pdfDpi = options.PdfDpi;
         _logger = logger;
     }
 
@@ -25,10 +29,10 @@ public sealed class TesseractOcrEngine : IOcrEngine
         return result;
     }
 
-    private static async Task<OcrResult> ReadImageAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<OcrResult> ReadImageAsync(string filePath, CancellationToken cancellationToken)
     {
         var (tsv, exitCode, error) = await RunAsync("tesseract",
-            new[] { filePath, "stdout", "-l", "deu+eng", "tsv" }, cancellationToken);
+            new[] { filePath, "stdout", "-l", _languages, "tsv" }, cancellationToken);
 
         if (exitCode != 0)
             throw new InvalidOperationException($"tesseract failed (exit {exitCode}): {error}");
@@ -37,7 +41,7 @@ public sealed class TesseractOcrEngine : IOcrEngine
     }
 
     // tesseract can't read pdfs, so rasterize the pages with pdftoppm (poppler) and ocr each one
-    private static async Task<OcrResult> ReadPdfAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<OcrResult> ReadPdfAsync(string filePath, CancellationToken cancellationToken)
     {
         var workDir = Path.Combine(Path.GetTempPath(), "deskconcierge-pdf", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
@@ -45,7 +49,7 @@ public sealed class TesseractOcrEngine : IOcrEngine
         {
             var prefix = Path.Combine(workDir, "page");
             var (_, exitCode, error) = await RunAsync("pdftoppm",
-                new[] { "-png", "-r", "300", filePath, prefix }, cancellationToken);
+                new[] { "-png", "-r", _pdfDpi.ToString(CultureInfo.InvariantCulture), filePath, prefix }, cancellationToken);
 
             if (exitCode != 0)
                 throw new InvalidOperationException($"pdftoppm failed (exit {exitCode}): {error}");

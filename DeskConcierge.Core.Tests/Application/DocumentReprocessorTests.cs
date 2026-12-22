@@ -25,7 +25,7 @@ public class DocumentReprocessorTests : IDisposable
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
         var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
@@ -43,7 +43,7 @@ public class DocumentReprocessorTests : IDisposable
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
         var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
@@ -60,7 +60,7 @@ public class DocumentReprocessorTests : IDisposable
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
         var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
+            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
             NullLogger<DocumentReprocessor>.Instance);
 
         var count = await reprocessor.ReprocessInboxAsync();
@@ -114,6 +114,9 @@ public class DocumentReprocessorTests : IDisposable
 
         public Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult(_documents.FirstOrDefault(d => d.Id == id));
+
+        public Task<IReadOnlyList<string>> GetSendersAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
     }
 
     private sealed class FakeOcrEngine : IOcrEngine
@@ -124,7 +127,7 @@ public class DocumentReprocessorTests : IDisposable
 
     private sealed class FakeAnalyzer : IDocumentAnalyzer
     {
-        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, CancellationToken cancellationToken = default)
+        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
             => Task.FromResult<DocumentAnalysis?>(null);
     }
 }

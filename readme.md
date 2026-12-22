@@ -37,6 +37,9 @@ open <http://localhost:5196> and drop in a scanned letter (image or PDF). the mo
 inbox, archive and the sqlite db live under `data/`, the paths are set in
 `DeskConcierge.Api/appsettings.json` under `Storage`.
 
+the language (`de` or `en`) is set under `Language` in the same file. it switches the ui and the
+language the llm writes summaries in.
+
 ## tests
 
 ```

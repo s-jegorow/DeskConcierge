@@ -11,33 +11,42 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
 {
     private readonly HttpClient _http;
     private readonly string _model;
+    private readonly bool _think;
+    private readonly string _language;
     private readonly ILogger<OllamaDocumentAnalyzer> _logger;
 
     public OllamaDocumentAnalyzer(HttpClient http, OllamaOptions options, ILogger<OllamaDocumentAnalyzer> logger)
     {
         _http = http;
         _model = options.Model;
+        _think = options.Think;
+        _language = options.Language;
         _http.BaseAddress ??= new Uri(options.Endpoint);
         _logger = logger;
     }
 
-    public async Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, CancellationToken cancellationToken = default)
+    public async Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(ocrText))
             return null;
 
         _logger.LogDebug("sending {Chars} chars to {Model}", ocrText.Length, _model);
 
+        var senderList = knownSenders.Count > 0
+            ? "Bekannte Absender:\n" + string.Join("\n", knownSenders.Select(s => "- " + s)) + "\n\n"
+            : "";
+
         var request = new
         {
             model = _model,
             stream = false,
+            think = _think,
             format = ResponseSchema,
             options = new { temperature = 0 },
             messages = new[]
             {
-                new { role = "system", content = SystemPrompt },
-                new { role = "user", content = $"OCR-Text:\n\"\"\"\n{ocrText}\n\"\"\"" }
+                new { role = "system", content = BuildSystemPrompt(_language) },
+                new { role = "user", content = $"{senderList}OCR-Text:\n\"\"\"\n{ocrText}\n\"\"\"" }
             }
         };
 
@@ -46,12 +55,12 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
 
         var envelope = await response.Content.ReadFromJsonAsync<OllamaChatResponse>(cancellationToken);
         var content = envelope?.Message?.Content;
-        var result = content is null ? null : Parse(content);
+        var result = content is null ? null : Parse(content, _language);
         _logger.LogDebug("analysis done: sender {Sender}, type {Type}", result?.Sender ?? "unknown", result?.DocumentType ?? "unknown");
         return result;
     }
 
-    public static DocumentAnalysis? Parse(string json)
+    public static DocumentAnalysis? Parse(string json, string language = "de")
     {
         var dto = JsonSerializer.Deserialize<AnalysisDto>(json);
         if (dto is null)
@@ -63,30 +72,42 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
             .ToList();
 
         var sender = string.IsNullOrWhiteSpace(dto.Absender) ? null : dto.Absender.Trim();
-        var type = string.IsNullOrWhiteSpace(dto.Typ) ? "Sonstiges" : dto.Typ.Trim();
+        var type = string.IsNullOrWhiteSpace(dto.Typ) ? FallbackType(language) : dto.Typ.Trim();
 
         return new DocumentAnalysis(sender, type, (dto.Zusammenfassung ?? string.Empty).Trim(), appointments, dto.Handlungsbedarf);
     }
 
-    private const string SystemPrompt = """
-        Du analysierst eingescannte deutsche Haushaltspost. Eingabe ist der OCR-Text
-        eines Dokuments; er kann Lese- und Trennfehler enthalten.
+    private static string FallbackType(string language) => language == "en" ? "Other" : "Sonstiges";
 
-        Gib ausschließlich JSON nach dem Schema zurück. Trage nur ein, was im Text
-        belegbar steht. Ist ein Feld nicht erkennbar, nutze null bzw. eine leere Liste.
-        Rate nicht, erfinde nichts.
+    private static string BuildSystemPrompt(string language)
+    {
+        var outputLanguage = language == "en" ? "Englisch" : "Deutsch";
+        var typeExamples = language == "en"
+            ? "Invoice, Reminder, Official letter, Insurance, Contract, Advertising, Personal letter"
+            : "Rechnung, Mahnung, Behördenbrief, Versicherung, Vertrag, Werbung, Privatbrief";
 
-        Felder:
-        - absender: Firma, Behörde oder Person, die das Dokument schickt (meist im
-          Briefkopf). null, wenn unklar.
-        - typ: Dokumentart in 1-2 Wörtern (z. B. Rechnung, Mahnung, Behördenbrief,
-          Versicherung, Vertrag, Werbung, Privatbrief). "Sonstiges", wenn unklar.
-        - zusammenfassung: 1-2 sachliche Sätze auf Deutsch, worum es geht.
-        - termine: alle Datumsangaben mit Bedeutung (Frist, Zahlungsziel, Termin) als
-          { "datum": "TT.MM.JJJJ", "anlass": "kurz" }. Leere Liste, wenn keine.
-        - handlungsbedarf: true, wenn der Empfänger handeln muss (zahlen, antworten,
-          Frist wahren), sonst false.
-        """;
+        return $$"""
+            Du analysierst eingescannte deutsche Haushaltspost. Eingabe ist der OCR-Text
+            eines Dokuments; er kann Lese- und Trennfehler enthalten.
+
+            Gib ausschließlich JSON nach dem Schema zurück. Trage nur ein, was im Text
+            belegbar steht. Ist ein Feld nicht erkennbar, nutze null bzw. eine leere Liste.
+            Rate nicht, erfinde nichts. Schreibe typ, zusammenfassung und anlass auf {{outputLanguage}}.
+
+            Felder:
+            - absender: Firma, Behörde oder Person, die das Dokument schickt (meist im
+              Briefkopf). Nur der Hauptname der Organisation, ohne Abteilung, Standort
+              oder Zusatz in Klammern. Stammt das Dokument von einem der bekannten
+              Absender, übernimm diesen Namen exakt. null, wenn unklar.
+            - typ: Dokumentart in 1-2 Wörtern (z. B. {{typeExamples}}).
+              "{{FallbackType(language)}}", wenn unklar.
+            - zusammenfassung: 1-2 sachliche Sätze, worum es geht.
+            - termine: alle Datumsangaben mit Bedeutung (Frist, Zahlungsziel, Termin) als
+              { "datum": "TT.MM.JJJJ", "anlass": "kurz" }. Leere Liste, wenn keine.
+            - handlungsbedarf: true, wenn der Empfänger handeln muss (zahlen, antworten,
+              Frist wahren), sonst false.
+            """;
+    }
 
     // json schema handed to ollama's "format" so the reply is always valid
     private static readonly object ResponseSchema = new

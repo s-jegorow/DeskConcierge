@@ -36,9 +36,15 @@ builder.Services.AddScoped<DocumentPipeline>();
 builder.Services.AddScoped<DocumentIntakeService>();
 builder.Services.AddScoped<DocumentReprocessor>();
 
+var language = builder.Configuration["Language"]?.ToLowerInvariant() == "en" ? "en" : "de";
+
+var ocrOptions = builder.Configuration.GetSection("Ocr").Get<OcrOptions>() ?? new OcrOptions();
+builder.Services.AddSingleton(ocrOptions);
+
 var ollamaOptions = builder.Configuration.GetSection("Llm").Get<OllamaOptions>() ?? new OllamaOptions();
+ollamaOptions.Language = language;
 builder.Services.AddSingleton(ollamaOptions);
-builder.Services.AddHttpClient<IDocumentAnalyzer, OllamaDocumentAnalyzer>(client => client.Timeout = TimeSpan.FromMinutes(5));
+builder.Services.AddHttpClient<IDocumentAnalyzer, OllamaDocumentAnalyzer>(client => client.Timeout = TimeSpan.FromMinutes(ollamaOptions.TimeoutMinutes));
 
 var app = builder.Build();
 
@@ -62,6 +68,8 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapGet("/api/health", () => new { status = "ok" });
+
+app.MapGet("/api/config", () => new { language });
 
 app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intake, CancellationToken ct) =>
 {
@@ -157,7 +165,7 @@ app.MapGet("/api/documents/{id:guid}/original", async (Guid id, IDocumentReposit
 // smoke test for the llm stage: paste ocr text, see what the model makes of it
 app.MapPost("/api/analyze", async (AnalyzeRequest body, IDocumentAnalyzer analyzer, CancellationToken ct) =>
 {
-    var analysis = await analyzer.AnalyzeAsync(body.Text, ct);
+    var analysis = await analyzer.AnalyzeAsync(body.Text, [], ct);
     return analysis is null ? Results.NoContent() : Results.Ok(analysis);
 });
 

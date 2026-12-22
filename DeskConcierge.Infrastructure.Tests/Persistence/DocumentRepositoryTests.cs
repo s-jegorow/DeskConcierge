@@ -92,4 +92,28 @@ public class DocumentRepositoryTests
         Assert.NotNull(found);
         Assert.Equal(document.Id, found!.Id);
     }
+
+    [Fact]
+    public async Task GetSendersAsync_ReturnsEachSenderOnce()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        await using var context = CreateContext(connection);
+        var repository = new DocumentRepository(context);
+        await repository.AddAsync(CreateWithSender("hash-a", "Stadtwerke Musterstadt"));
+        await repository.AddAsync(CreateWithSender("hash-b", "Stadtwerke Musterstadt"));
+        await repository.AddAsync(CreateWithSender("hash-c", "Amt"));
+        await repository.AddAsync(new Document("/inbox/d.pdf", "hash-d"));
+
+        var senders = await repository.GetSendersAsync();
+
+        Assert.Equal(new[] { "Amt", "Stadtwerke Musterstadt" }, senders);
+    }
+
+    private static Document CreateWithSender(string hash, string sender)
+    {
+        var document = new Document($"/inbox/{hash}.pdf", hash);
+        document.ApplyAnalysis(new DocumentAnalysis(sender, "Rechnung", "", new List<Appointment>(), false));
+        return document;
+    }
 }

@@ -392,7 +392,30 @@
     font-size: var(--fs-small);
   }
   .field-list dt { color: var(--text-muted); }
-  .field-list dd { font-family: var(--font-mono); }
+  .field-list dd {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    font-family: var(--font-mono);
+  }
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -4px 0;
+    color: var(--text-dim);
+    background: none;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .copy-btn:hover {
+    color: var(--text);
+    background: var(--bg-row-hover);
+  }
+  .copy-btn.copied { color: var(--accent); }
   .field-list dd.na {
     font-family: var(--font-ui);
     color: var(--text-dim);
@@ -503,32 +526,32 @@
     <div class="wordmark">DeskConcierge</div>
     <div class="list-toolbar">
       <div class="search-wrap">
-        <input type="text" class="search-input" id="search-input" placeholder="Suchen ...">
-        <button class="search-clear" id="search-clear" title="Suche leeren">&#x2715;</button>
+        <input type="text" class="search-input" id="search-input" placeholder="Suchen ..." data-i18n-placeholder="search">
+        <button class="search-clear" id="search-clear" title="Suche leeren" data-i18n-title="clearSearch">&#x2715;</button>
       </div>
 
       <div class="toolbar-section">
-        <div class="toolbar-label">Filter</div>
+        <div class="toolbar-label" data-i18n="filter">Filter</div>
         <div class="filter-row">
           <select class="filter-select" id="filter-type">
-            <option value="">Alle Typen</option>
+            <option value="" data-i18n="allTypes">Alle Typen</option>
           </select>
           <select class="filter-select" id="filter-year">
-            <option value="">Alle Jahre</option>
+            <option value="" data-i18n="allYears">Alle Jahre</option>
           </select>
         </div>
         <label class="filter-chip">
           <input type="checkbox" id="filter-action">
-          Nur Handlungsbedarf
+          <span data-i18n="onlyAction">Nur Handlungsbedarf</span>
         </label>
       </div>
 
       <div class="toolbar-section">
-        <div class="toolbar-label">Gruppieren</div>
+        <div class="toolbar-label" data-i18n="groupBy">Gruppieren</div>
         <div class="segmented" id="group-by">
-          <button class="segment active" data-group="time">Zeit</button>
-          <button class="segment" data-group="sender">Absender</button>
-          <button class="segment" data-group="type">Typ</button>
+          <button class="segment active" data-group="time" data-i18n="groupTime">Zeit</button>
+          <button class="segment" data-group="sender" data-i18n="groupSender">Absender</button>
+          <button class="segment" data-group="type" data-i18n="groupType">Typ</button>
         </div>
       </div>
     </div>
@@ -541,19 +564,146 @@
         <span class="status" id="status"></span>
         <div class="upload-group">
           <input type="file" id="file-input" accept="image/*,application/pdf" multiple>
-          <button class="btn-upload" id="upload-btn">Hochladen</button>
+          <button class="btn-upload" id="upload-btn" data-i18n="upload">Hochladen</button>
         </div>
       </div>
     </header>
     <section class="detail-panel" id="detail-panel">
-      <p class="detail-empty">Wird geladen ...</p>
+      <p class="detail-empty" data-i18n="loading">Wird geladen ...</p>
     </section>
   </div>
 </div>
 
-<div class="drop-overlay" id="drop-overlay">Dateien hier ablegen</div>
+<div class="drop-overlay" id="drop-overlay" data-i18n="dropHere">Dateien hier ablegen</div>
 
 <script>
+const TEXTS = {
+  de: {
+    search: "Suchen ...",
+    clearSearch: "Suche leeren",
+    filter: "Filter",
+    allTypes: "Alle Typen",
+    allYears: "Alle Jahre",
+    onlyAction: "Nur Handlungsbedarf",
+    groupBy: "Gruppieren",
+    groupTime: "Zeit",
+    groupSender: "Absender",
+    groupType: "Typ",
+    upload: "Hochladen",
+    loading: "Wird geladen ...",
+    dropHere: "Dateien hier ablegen",
+    unknownSender: "Unbekannter Absender",
+    otherType: "Sonstiges",
+    nothingUploaded: "Noch nichts hochgeladen.",
+    noMatches: "Keine Treffer.",
+    noSelection: "Kein Dokument ausgewählt.",
+    loadFailed: "Dokumente konnten nicht geladen werden.",
+    resultCount: "{count} von {total} Dokumenten",
+    processing: "Wird verarbeitet ...",
+    waiting: "Wartet",
+    dismiss: "Ausblenden",
+    uploadFailed: "Fehler beim Upload",
+    unsupportedType: "Dateityp nicht unterstützt",
+    added: "{count} hinzugefügt",
+    duplicate: "{count} Duplikat",
+    duplicates: "{count} Duplikate",
+    failed: "{count} fehlgeschlagen",
+    actionRequired: "Handlungsbedarf",
+    received: "Eingang",
+    summary: "Zusammenfassung",
+    noSummary: "Keine Zusammenfassung.",
+    fields: "Felder",
+    docDate: "Dokumentdatum",
+    amount: "Betrag",
+    iban: "IBAN",
+    invoiceNumber: "Rechnungsnr.",
+    appointments: "Fristen & Termine",
+    original: "Original",
+    fullText: "Volltext",
+    openOriginal: "Original ansehen",
+    ocrAccuracy: "OCR-Genauigkeit",
+    noText: "Kein Text erkannt.",
+    copy: "Kopieren",
+    months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+  },
+  en: {
+    search: "Search ...",
+    clearSearch: "Clear search",
+    filter: "Filter",
+    allTypes: "All types",
+    allYears: "All years",
+    onlyAction: "Action required only",
+    groupBy: "Group by",
+    groupTime: "Date",
+    groupSender: "Sender",
+    groupType: "Type",
+    upload: "Upload",
+    loading: "Loading ...",
+    dropHere: "Drop files here",
+    unknownSender: "Unknown sender",
+    otherType: "Other",
+    nothingUploaded: "Nothing uploaded yet.",
+    noMatches: "No matches.",
+    noSelection: "No document selected.",
+    loadFailed: "Could not load documents.",
+    resultCount: "{count} of {total} documents",
+    processing: "Processing ...",
+    waiting: "Waiting",
+    dismiss: "Dismiss",
+    uploadFailed: "Upload failed",
+    unsupportedType: "File type not supported",
+    added: "{count} added",
+    duplicate: "{count} duplicate",
+    duplicates: "{count} duplicates",
+    failed: "{count} failed",
+    actionRequired: "Action required",
+    received: "Received",
+    summary: "Summary",
+    noSummary: "No summary.",
+    fields: "Fields",
+    docDate: "Document date",
+    amount: "Amount",
+    iban: "IBAN",
+    invoiceNumber: "Invoice no.",
+    appointments: "Deadlines & dates",
+    original: "Original",
+    fullText: "Full text",
+    openOriginal: "Open original",
+    ocrAccuracy: "OCR accuracy",
+    noText: "No text recognized.",
+    copy: "Copy",
+    months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  }
+};
+
+let lang = "de";
+
+function t(key, values) {
+  let text = TEXTS[lang][key] ?? key;
+  if (values) {
+    for (const [name, value] of Object.entries(values))
+      text = text.replace("{" + name + "}", value);
+  }
+  return text;
+}
+
+function applyTexts() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => el.placeholder = t(el.dataset.i18nPlaceholder));
+  document.querySelectorAll("[data-i18n-title]").forEach(el => el.title = t(el.dataset.i18nTitle));
+}
+
+async function loadConfig() {
+  try {
+    const response = await fetch("/api/config");
+    const config = await response.json();
+    if (TEXTS[config.language]) lang = config.language;
+  } catch {
+    lang = "de";
+  }
+}
+
 let docs = [];
 let selectedId = null;
 let detailView = "original";
@@ -585,18 +735,17 @@ function getYearMonth(doc) {
   const d = new Date(doc.created);
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 }
-const MONTH_NAMES = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 function formatYearMonth(ym) {
   const [y, m] = ym.split("-");
-  return MONTH_NAMES[+m - 1] + " " + y;
+  return t("months")[+m - 1] + " " + y;
 }
 
 // map the api document onto the shape the view uses; date axis is the upload time (reliable), not the heuristic doc date
 function mapDoc(d) {
   return {
     id: d.id,
-    sender: d.sender || "Unbekannter Absender",
-    type: d.documentType || "Sonstiges",
+    sender: d.sender || t("unknownSender"),
+    type: d.documentType || t("otherType"),
     created: d.createdAt,
     dateDisplay: fmtDate(d.createdAt),
     docDate: d.date || null,
@@ -613,18 +762,18 @@ function mapDoc(d) {
 }
 
 function populateFilters() {
-  const types = [...new Set(docs.map(d => d.type))].sort((a, b) => a.localeCompare(b, "de"));
+  const types = [...new Set(docs.map(d => d.type))].sort((a, b) => a.localeCompare(b, lang));
   const years = [...new Set(docs.map(d => getYear(d)))].sort((a, b) => +b - +a);
 
   const selType = document.getElementById("filter-type");
   const prevType = selType.value;
-  selType.innerHTML = '<option value="">Alle Typen</option>';
+  selType.innerHTML = `<option value="">${esc(t("allTypes"))}</option>`;
   types.forEach(t => selType.add(new Option(t, t)));
   if ([...selType.options].some(o => o.value === prevType)) selType.value = prevType;
 
   const selYear = document.getElementById("filter-year");
   const prevYear = selYear.value;
-  selYear.innerHTML = '<option value="">Alle Jahre</option>';
+  selYear.innerHTML = `<option value="">${esc(t("allYears"))}</option>`;
   years.forEach(y => selYear.add(new Option(y, y)));
   if ([...selYear.options].some(o => o.value === prevYear)) selYear.value = prevYear;
 }
@@ -671,7 +820,7 @@ function groupDocs(filtered, groupBy) {
     map.get(key).push(doc);
   });
   return [...map.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0], "de"))
+    .sort((a, b) => a[0].localeCompare(b[0], lang))
     .map(([key, items]) => ({ label: key, items }));
 }
 
@@ -693,11 +842,11 @@ function renderPendingItem(upload) {
 
   let meta;
   if (upload.state === "error") {
-    meta = `<span class="pending-error">${esc(upload.error)}</span><button class="pending-close" title="Ausblenden">&#x2715;</button>`;
+    meta = `<span class="pending-error">${esc(upload.error)}</span><button class="pending-close" title="${esc(t("dismiss"))}">&#x2715;</button>`;
   } else if (upload.state === "running") {
-    meta = `Wird verarbeitet ... <span id="pending-time">${formatElapsed(upload.startedAt)}</span>`;
+    meta = `${esc(t("processing"))} <span id="pending-time">${formatElapsed(upload.startedAt)}</span>`;
   } else {
-    meta = "Wartet";
+    meta = esc(t("waiting"));
   }
 
   item.innerHTML =
@@ -725,7 +874,7 @@ function renderList(filtered) {
     if (uploads.length === 0) {
       const msg = document.createElement("div");
       msg.className = "list-empty";
-      msg.textContent = docs.length === 0 ? "Noch nichts hochgeladen." : "Keine Treffer.";
+      msg.textContent = docs.length === 0 ? t("nothingUploaded") : t("noMatches");
       body.appendChild(msg);
     }
     return;
@@ -752,21 +901,28 @@ function renderList(filtered) {
   });
 }
 
-function field(label, value) {
-  return value
-    ? `<dt>${label}</dt><dd>${esc(value)}</dd>`
-    : `<dt>${label}</dt><dd class="na">-</dd>`;
+const COPY_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const CHECK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+function field(label, value, copyValue) {
+  label = esc(label);
+  if (!value) return `<dt>${label}</dt><dd class="na">-</dd>`;
+
+  const copyBtn = copyValue
+    ? `<button class="copy-btn" data-copy="${esc(copyValue)}" title="${esc(t("copy"))}" aria-label="${esc(t("copy"))}">${COPY_ICON}</button>`
+    : "";
+  return `<dt>${label}</dt><dd><span>${esc(value)}</span>${copyBtn}</dd>`;
 }
 
 function renderDetail(doc) {
   const panel = document.getElementById("detail-panel");
 
   const actionHtml = doc.actionRequired
-    ? `<div class="action-badge">Handlungsbedarf</div>` : "";
+    ? `<div class="action-badge">${esc(t("actionRequired"))}</div>` : "";
 
   const summaryHtml = doc.summary
     ? `<div class="summary-text">${esc(doc.summary)}</div>`
-    : `<div class="summary-text na">Keine Zusammenfassung.</div>`;
+    : `<div class="summary-text na">${esc(t("noSummary"))}</div>`;
 
   let appointmentsHtml = "";
   if (doc.appointments.length > 0) {
@@ -775,7 +931,7 @@ function renderDetail(doc) {
     ).join("");
     appointmentsHtml = `
       <div class="section">
-        <div class="section-title">Fristen &amp; Termine</div>
+        <div class="section-title">${esc(t("appointments"))}</div>
         <ul class="appointments-list">${items}</ul>
       </div>`;
   }
@@ -783,7 +939,7 @@ function renderDetail(doc) {
   const conf = doc.ocrConfidence != null ? Math.round(doc.ocrConfidence) + " %" : "-";
   const ocrHtml = doc.ocrText
     ? `<pre class="ocr-text">${esc(doc.ocrText)}</pre>`
-    : `<div class="ocr-text na">Kein Text erkannt.</div>`;
+    : `<div class="ocr-text na">${esc(t("noText"))}</div>`;
 
   const originalUrl = `/api/documents/${encodeURIComponent(doc.id)}/original`;
   const originalHtml = doc.originalPath.toLowerCase().endsWith(".pdf")
@@ -792,29 +948,29 @@ function renderDetail(doc) {
 
   const viewHtml = detailView === "original"
     ? `${originalHtml}
-       <a class="original-link" href="${originalUrl}" target="_blank" rel="noopener">Original ansehen</a>`
-    : `<div class="conf-note">OCR-Genauigkeit: ${conf}</div>
+       <a class="original-link" href="${originalUrl}" target="_blank" rel="noopener">${esc(t("openOriginal"))}</a>`
+    : `<div class="conf-note">${esc(t("ocrAccuracy"))}: ${conf}</div>
        ${ocrHtml}`;
 
   panel.innerHTML = `
     <div class="detail-head">
       <div class="detail-sender">${esc(doc.sender)}</div>
-      <div class="detail-type-date">${esc(doc.type)} &middot; Eingang ${esc(doc.dateDisplay)}</div>
+      <div class="detail-type-date">${esc(doc.type)} &middot; ${esc(t("received"))} ${esc(doc.dateDisplay)}</div>
       ${actionHtml}
     </div>
 
     <div class="section">
-      <div class="section-title">Zusammenfassung</div>
+      <div class="section-title">${esc(t("summary"))}</div>
       ${summaryHtml}
     </div>
 
     <div class="section">
-      <div class="section-title">Felder</div>
+      <div class="section-title">${esc(t("fields"))}</div>
       <dl class="field-list">
-        ${field("Dokumentdatum", doc.docDate)}
-        ${field("Betrag", doc.amount ? doc.amount + " EUR" : null)}
-        ${field("IBAN", doc.iban)}
-        ${field("Rechnungsnr.", doc.invoiceNumber)}
+        ${field(t("docDate"), doc.docDate)}
+        ${field(t("amount"), doc.amount ? doc.amount + " EUR" : null, doc.amount)}
+        ${field(t("iban"), doc.iban, doc.iban)}
+        ${field(t("invoiceNumber"), doc.invoiceNumber, doc.invoiceNumber)}
       </dl>
     </div>
 
@@ -822,12 +978,27 @@ function renderDetail(doc) {
 
     <div class="section">
       <div class="view-tabs">
-        <button class="view-tab${detailView === "original" ? " active" : ""}" data-view="original">Original</button>
-        <button class="view-tab${detailView === "text" ? " active" : ""}" data-view="text">Volltext</button>
+        <button class="view-tab${detailView === "original" ? " active" : ""}" data-view="original">${esc(t("original"))}</button>
+        <button class="view-tab${detailView === "text" ? " active" : ""}" data-view="text">${esc(t("fullText"))}</button>
       </div>
       ${viewHtml}
     </div>
   `;
+
+  panel.querySelectorAll(".copy-btn").forEach(btn =>
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+      } catch {
+        return;
+      }
+      btn.innerHTML = CHECK_ICON;
+      btn.classList.add("copied");
+      setTimeout(() => {
+        btn.innerHTML = COPY_ICON;
+        btn.classList.remove("copied");
+      }, 1500);
+    }));
 
   panel.querySelectorAll(".view-tab").forEach(btn =>
     btn.addEventListener("click", () => {
@@ -838,7 +1009,7 @@ function renderDetail(doc) {
 
 function updateResultCount(filtered) {
   document.getElementById("result-count").textContent =
-    filtered.length + " von " + docs.length + " Dokumenten";
+    t("resultCount", { count: filtered.length, total: docs.length });
 }
 
 function applyFilters() {
@@ -857,7 +1028,7 @@ function applyFilters() {
     if (doc) renderDetail(doc);
   } else {
     document.getElementById("detail-panel").innerHTML =
-      `<p class="detail-empty">${docs.length === 0 ? "Noch nichts hochgeladen." : "Kein Dokument ausgewählt."}</p>`;
+      `<p class="detail-empty">${esc(docs.length === 0 ? t("nothingUploaded") : t("noSelection"))}</p>`;
   }
 }
 
@@ -912,9 +1083,9 @@ function removeUpload(upload) {
 
 function summaryText(summary) {
   const parts = [];
-  if (summary.added) parts.push(summary.added + " hinzugefügt");
-  if (summary.duplicates) parts.push(summary.duplicates + (summary.duplicates === 1 ? " Duplikat" : " Duplikate"));
-  if (summary.failed) parts.push(summary.failed + " fehlgeschlagen");
+  if (summary.added) parts.push(t("added", { count: summary.added }));
+  if (summary.duplicates) parts.push(t(summary.duplicates === 1 ? "duplicate" : "duplicates", { count: summary.duplicates }));
+  if (summary.failed) parts.push(t("failed", { count: summary.failed }));
   return parts.join(", ");
 }
 
@@ -926,7 +1097,7 @@ function addUploads(files) {
       file: file,
       name: file.name,
       state: supported ? "waiting" : "error",
-      error: supported ? null : "Dateityp nicht unterstützt",
+      error: supported ? null : t("unsupportedType"),
       startedAt: null
     });
   }
@@ -964,12 +1135,12 @@ async function processUploads() {
       } else {
         summary.failed++;
         upload.state = "error";
-        upload.error = "Fehler beim Upload (" + response.status + ")";
+        upload.error = t("uploadFailed") + " (" + response.status + ")";
       }
     } catch {
       summary.failed++;
       upload.state = "error";
-      upload.error = "Fehler beim Upload";
+      upload.error = t("uploadFailed");
     } finally {
       clearInterval(uploadTimer);
     }
@@ -1014,10 +1185,18 @@ window.addEventListener("drop", e => {
   if (e.dataTransfer.files.length) addUploads([...e.dataTransfer.files]);
 });
 
-loadDocuments().catch(() => {
-  document.getElementById("detail-panel").innerHTML =
-    `<p class="detail-empty">Dokumente konnten nicht geladen werden.</p>`;
-});
+async function init() {
+  await loadConfig();
+  applyTexts();
+  try {
+    await loadDocuments();
+  } catch {
+    document.getElementById("detail-panel").innerHTML =
+      `<p class="detail-empty">${esc(t("loadFailed"))}</p>`;
+  }
+}
+
+init();
 </script>
 </body>
 </html>

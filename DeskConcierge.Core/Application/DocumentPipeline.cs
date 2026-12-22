@@ -7,14 +7,16 @@ namespace DeskConcierge.Core.Application;
 
 public sealed class DocumentPipeline
 {
+    private readonly IDocumentRepository _repository;
     private readonly IOcrEngine _ocr;
     private readonly FieldExtractor _extractor;
     private readonly IDocumentAnalyzer _analyzer;
     private readonly IDocumentArchive _archive;
     private readonly ILogger<DocumentPipeline> _logger;
 
-    public DocumentPipeline(IOcrEngine ocr, FieldExtractor extractor, IDocumentAnalyzer analyzer, IDocumentArchive archive, ILogger<DocumentPipeline> logger)
+    public DocumentPipeline(IDocumentRepository repository, IOcrEngine ocr, FieldExtractor extractor, IDocumentAnalyzer analyzer, IDocumentArchive archive, ILogger<DocumentPipeline> logger)
     {
+        _repository = repository;
         _ocr = ocr;
         _extractor = extractor;
         _analyzer = analyzer;
@@ -31,7 +33,8 @@ public sealed class DocumentPipeline
         // llm understanding is a fallback, so a model that's down must not sink the upload
         try
         {
-            var analysis = await _analyzer.AnalyzeAsync(ocr.Text, cancellationToken);
+            var knownSenders = await _repository.GetSendersAsync(cancellationToken);
+            var analysis = await _analyzer.AnalyzeAsync(ocr.Text, knownSenders, cancellationToken);
             if (analysis is not null)
                 document.ApplyAnalysis(analysis);
         }
