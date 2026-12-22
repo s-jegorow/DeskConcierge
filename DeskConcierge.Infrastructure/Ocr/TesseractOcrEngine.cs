@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using DeskConcierge.Core.Abstractions;
@@ -35,7 +36,7 @@ public sealed class TesseractOcrEngine : IOcrEngine
             new[] { filePath, "stdout", "-l", _languages, "tsv" }, cancellationToken);
 
         if (exitCode != 0)
-            throw new InvalidOperationException($"tesseract failed (exit {exitCode}): {error}");
+            throw new OcrException(OcrError.Failed, $"tesseract failed (exit {exitCode}): {error}");
 
         return ParseTsv(tsv);
     }
@@ -52,7 +53,7 @@ public sealed class TesseractOcrEngine : IOcrEngine
                 new[] { "-png", "-r", _pdfDpi.ToString(CultureInfo.InvariantCulture), filePath, prefix }, cancellationToken);
 
             if (exitCode != 0)
-                throw new InvalidOperationException($"pdftoppm failed (exit {exitCode}): {error}");
+                throw new OcrException(OcrError.Failed, $"pdftoppm failed (exit {exitCode}): {error}");
 
             var pages = Directory.GetFiles(workDir, "page*.png").OrderBy(p => p, StringComparer.Ordinal).ToList();
 
@@ -92,8 +93,18 @@ public sealed class TesseractOcrEngine : IOcrEngine
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
 
-        using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Could not start the {fileName} process.");
+        Process? started;
+        try
+        {
+            started = Process.Start(startInfo);
+        }
+        catch (Win32Exception ex)
+        {
+            throw new OcrException(OcrError.Unavailable, $"{fileName} is not installed or not on the PATH", ex);
+        }
+
+        using var process = started
+            ?? throw new OcrException(OcrError.Unavailable, $"Could not start the {fileName} process.");
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);

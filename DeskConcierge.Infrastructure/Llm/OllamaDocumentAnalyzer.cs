@@ -104,8 +104,11 @@ public sealed class OllamaDocumentAnalyzer : IDocumentAnalyzer
             - zusammenfassung: 1-2 sachliche Sätze, worum es geht.
             - termine: alle Datumsangaben mit Bedeutung (Frist, Zahlungsziel, Termin) als
               { "datum": "TT.MM.JJJJ", "anlass": "kurz" }. Leere Liste, wenn keine.
-            - handlungsbedarf: true, wenn der Empfänger handeln muss (zahlen, antworten,
-              Frist wahren), sonst false.
+            - handlungsbedarf: true nur, wenn der Brief den Empfänger zu einer konkreten
+              Handlung auffordert (zahlen, antworten, Unterlagen einreichen, Termin
+              wahrnehmen). Bescheide, Nachweise und reine Informationsschreiben (zur
+              Kenntnis, bitte aufbewahren) sind false, auch wenn sie später einmal
+              wichtig werden könnten.
             """;
     }
 

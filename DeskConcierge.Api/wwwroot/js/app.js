@@ -45,6 +45,15 @@ const TEXTS = {
     ocrAccuracy: "OCR-Genauigkeit",
     noText: "Kein Text erkannt.",
     copy: "Kopieren",
+    delete: "Löschen",
+    removeAction: "Handlungsbedarf entfernen",
+    saveFailed: "Speichern fehlgeschlagen",
+    confirmDelete: "Wirklich löschen?",
+    deleted: "Gelöscht.",
+    deleteFailed: "Löschen fehlgeschlagen",
+    errorOcrUnavailable: "Texterkennung nicht installiert",
+    errorOcrFailed: "Datei konnte nicht gelesen werden",
+    errorProcessingFailed: "Verarbeitung fehlgeschlagen",
     months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
   },
   en: {
@@ -93,6 +102,15 @@ const TEXTS = {
     ocrAccuracy: "OCR accuracy",
     noText: "No text recognized.",
     copy: "Copy",
+    delete: "Delete",
+    removeAction: "Remove action required",
+    saveFailed: "Saving failed",
+    confirmDelete: "Really delete?",
+    deleted: "Deleted.",
+    deleteFailed: "Delete failed",
+    errorOcrUnavailable: "Text recognition not installed",
+    errorOcrFailed: "File could not be read",
+    errorProcessingFailed: "Processing failed",
     months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
   }
 };
@@ -323,6 +341,7 @@ function renderList(filtered) {
 }
 
 const COPY_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const TRASH_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
 const CHECK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
 function field(label, value, copyValue) {
@@ -339,7 +358,8 @@ function renderDetail(doc) {
   const panel = document.getElementById("detail-panel");
 
   const actionHtml = doc.actionRequired
-    ? `<div class="action-badge">${esc(t("actionRequired"))}</div>` : "";
+    ? `<button class="action-badge" data-action="false" title="${esc(t("removeAction"))}">${esc(t("actionRequired"))} &#x2715;</button>`
+    : `<button class="action-add" data-action="true">+ ${esc(t("actionRequired"))}</button>`;
 
   const summaryHtml = doc.summary
     ? `<div class="summary-text">${esc(doc.summary)}</div>`
@@ -375,8 +395,13 @@ function renderDetail(doc) {
 
   panel.innerHTML = `
     <div class="detail-head">
-      <div class="detail-sender">${esc(doc.sender)}</div>
-      <div class="detail-type-date">${esc(doc.type)} &middot; ${esc(t("received"))} ${esc(doc.dateDisplay)}</div>
+      <div class="detail-head-row">
+        <div>
+          <div class="detail-sender">${esc(doc.sender)}</div>
+          <div class="detail-type-date">${esc(doc.type)} &middot; ${esc(t("received"))} ${esc(doc.dateDisplay)}</div>
+        </div>
+        <button class="delete-btn" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}">${TRASH_ICON}</button>
+      </div>
       ${actionHtml}
     </div>
 
@@ -405,6 +430,25 @@ function renderDetail(doc) {
       ${viewHtml}
     </div>
   `;
+
+  const actionBtn = panel.querySelector("[data-action]");
+  actionBtn.addEventListener("click", () => setActionRequired(doc.id, actionBtn.dataset.action === "true"));
+
+  const deleteBtn = panel.querySelector(".delete-btn");
+  let confirmTimer = null;
+  deleteBtn.addEventListener("click", async () => {
+    if (!deleteBtn.classList.contains("confirm")) {
+      deleteBtn.classList.add("confirm");
+      deleteBtn.innerHTML = `${TRASH_ICON}<span>${esc(t("confirmDelete"))}</span>`;
+      confirmTimer = setTimeout(() => {
+        deleteBtn.classList.remove("confirm");
+        deleteBtn.innerHTML = TRASH_ICON;
+      }, 3000);
+      return;
+    }
+    clearTimeout(confirmTimer);
+    await deleteDocument(doc.id);
+  });
 
   panel.querySelectorAll(".copy-btn").forEach(btn =>
     btn.addEventListener("click", async () => {
@@ -458,6 +502,46 @@ function selectDoc(id) {
   renderList(getFilteredDocs());
   const doc = docs.find(d => d.id === id);
   if (doc) renderDetail(doc);
+}
+
+async function setActionRequired(id, value) {
+  const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ actionRequired: value })
+  });
+  if (!response.ok) {
+    setStatus(t("saveFailed"));
+    return;
+  }
+  await loadDocuments();
+}
+
+async function deleteDocument(id) {
+  const response = await fetch(`/api/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!response.ok && response.status !== 404) {
+    setStatus(t("deleteFailed"));
+    return;
+  }
+
+  const ordered = groupDocs(getFilteredDocs(), groupBy).flatMap(g => g.items).map(d => d.id);
+  const index = ordered.indexOf(id);
+  selectedId = ordered[index + 1] ?? ordered[index - 1] ?? null;
+
+  await loadDocuments();
+  setStatus(t("deleted"));
+}
+
+const ERROR_KEYS = {
+  ocr_unavailable: "errorOcrUnavailable",
+  ocr_failed: "errorOcrFailed",
+  processing_failed: "errorProcessingFailed"
+};
+
+async function uploadErrorText(response) {
+  const body = await response.json().catch(() => ({}));
+  const key = ERROR_KEYS[body.error];
+  return key ? t(key) : t("uploadFailed") + " (" + response.status + ")";
 }
 
 function setStatus(text) {
@@ -556,7 +640,7 @@ async function processUploads() {
       } else {
         summary.failed++;
         upload.state = "error";
-        upload.error = t("uploadFailed") + " (" + response.status + ")";
+        upload.error = await uploadErrorText(response);
       }
     } catch {
       summary.failed++;

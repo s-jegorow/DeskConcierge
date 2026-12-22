@@ -8,6 +8,8 @@ public interface IDocumentRepository
 
     Task UpdateAsync(Document document, CancellationToken cancellationToken = default);
 
+    Task DeleteAsync(Document document, CancellationToken cancellationToken = default);
+
     Task<Document?> FindByHashAsync(string contentHash, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<Document>> GetAllAsync(CancellationToken cancellationToken = default);

@@ -80,6 +80,9 @@ public class DocumentReprocessorTests : IDisposable
 
     private sealed class FakeArchive : IDocumentArchive
     {
+        public Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
         public int FileCount { get; private set; }
 
         public Task<string> FileAsync(Document document, CancellationToken cancellationToken = default)
@@ -87,6 +90,9 @@ public class DocumentReprocessorTests : IDisposable
             FileCount++;
             return Task.FromResult($"/store/archived/{document.Id}{Path.GetExtension(document.OriginalPath)}");
         }
+
+        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeRepository : IDocumentRepository
@@ -98,6 +104,9 @@ public class DocumentReprocessorTests : IDisposable
         public List<Document> Updated { get; } = new();
 
         public Task AddAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
         public Task UpdateAsync(Document document, CancellationToken cancellationToken = default)

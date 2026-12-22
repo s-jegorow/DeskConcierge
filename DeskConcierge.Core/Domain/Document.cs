@@ -66,6 +66,11 @@ public sealed class Document
         OriginalPath = newPath;
     }
 
+    public void SetActionRequired(bool actionRequired)
+    {
+        ActionRequired = actionRequired;
+    }
+
     public void ApplyAnalysis(DocumentAnalysis analysis)
     {
         Sender = analysis.Sender;

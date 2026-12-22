@@ -71,10 +71,27 @@ app.MapGet("/api/health", () => new { status = "ok" });
 
 app.MapGet("/api/config", () => new { language });
 
-app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intake, CancellationToken ct) =>
+app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intake, ILogger<Program> logger, CancellationToken ct) =>
 {
     await using var stream = file.OpenReadStream();
-    var result = await intake.IngestAsync(stream, file.FileName, ct);
+
+    IngestResult result;
+    try
+    {
+        result = await intake.IngestAsync(stream, file.FileName, ct);
+    }
+    catch (OcrException ex)
+    {
+        logger.LogError(ex, "ocr failed for {FileName}", file.FileName);
+        return ex.Error == OcrError.Unavailable
+            ? Results.Json(new { error = "ocr_unavailable" }, statusCode: 503)
+            : Results.Json(new { error = "ocr_failed" }, statusCode: 422);
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        logger.LogError(ex, "processing failed for {FileName}", file.FileName);
+        return Results.Json(new { error = "processing_failed" }, statusCode: 500);
+    }
 
     var dto = new
     {
@@ -162,6 +179,29 @@ app.MapGet("/api/documents/{id:guid}/original", async (Guid id, IDocumentReposit
     return Results.File(stream, ContentTypeFor(document.OriginalPath), enableRangeProcessing: true);
 });
 
+app.MapPatch("/api/documents/{id:guid}", async (Guid id, UpdateDocumentRequest body, IDocumentRepository repository, IDocumentArchive archive, CancellationToken ct) =>
+{
+    var document = await repository.GetByIdAsync(id, ct);
+    if (document is null)
+        return Results.NotFound();
+
+    document.SetActionRequired(body.ActionRequired);
+    await repository.UpdateAsync(document, ct);
+    await archive.UpdateSidecarAsync(document, ct);
+    return Results.NoContent();
+});
+
+app.MapDelete("/api/documents/{id:guid}", async (Guid id, IDocumentRepository repository, IDocumentArchive archive, CancellationToken ct) =>
+{
+    var document = await repository.GetByIdAsync(id, ct);
+    if (document is null)
+        return Results.NotFound();
+
+    await archive.DeleteAsync(document, ct);
+    await repository.DeleteAsync(document, ct);
+    return Results.NoContent();
+});
+
 // smoke test for the llm stage: paste ocr text, see what the model makes of it
 app.MapPost("/api/analyze", async (AnalyzeRequest body, IDocumentAnalyzer analyzer, CancellationToken ct) =>
 {
@@ -182,3 +222,4 @@ static string ContentTypeFor(string path) => Path.GetExtension(path).ToLowerInva
 };
 
 record AnalyzeRequest(string Text);
+record UpdateDocumentRequest(bool ActionRequired);

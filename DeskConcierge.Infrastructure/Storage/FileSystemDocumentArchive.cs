@@ -41,6 +41,22 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
         return Path.GetFullPath(target);
     }
 
+    public Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default)
+        => WriteSidecarAsync(document, document.OriginalPath, cancellationToken);
+
+    public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
+    {
+        DeleteIfExists(document.OriginalPath);
+        DeleteIfExists(document.OriginalPath + ".json");
+        return Task.CompletedTask;
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
     private static string MakeUnique(string target, string contentHash)
     {
         var dir = Path.GetDirectoryName(target)!;

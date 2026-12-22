@@ -162,8 +162,14 @@ public class DocumentIntakeServiceTests
 
     private sealed class FakeArchive : IDocumentArchive
     {
+        public Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
         public Task<string> FileAsync(Document document, CancellationToken cancellationToken = default)
             => Task.FromResult($"/store/archived/{document.Id}{Path.GetExtension(document.OriginalPath)}");
+
+        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeRepository : IDocumentRepository
@@ -182,6 +188,9 @@ public class DocumentIntakeServiceTests
         }
 
         public Task UpdateAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
         public Task<Document?> FindByHashAsync(string contentHash, CancellationToken cancellationToken = default)

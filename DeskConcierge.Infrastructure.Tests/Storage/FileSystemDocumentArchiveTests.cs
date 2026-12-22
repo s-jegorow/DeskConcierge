@@ -39,4 +39,58 @@ public class FileSystemDocumentArchiveTests
             store.Delete(true);
         }
     }
+
+    [Fact]
+    public async Task DeleteAsync_RemovesOriginalAndSidecar()
+    {
+        var inbox = Directory.CreateTempSubdirectory();
+        var store = Directory.CreateTempSubdirectory();
+        var source = Path.Combine(inbox.FullName, "scan.png");
+        await File.WriteAllTextAsync(source, "fake image bytes");
+
+        var document = new Document(source, "b1b2c3d4e5f6aaaa0000000000000000000000000000000000000000000000bb");
+        var archive = new FileSystemDocumentArchive(new StorageOptions { StorePath = store.FullName });
+        document.Relocate(await archive.FileAsync(document));
+
+        try
+        {
+            await archive.DeleteAsync(document);
+
+            Assert.False(File.Exists(document.OriginalPath));
+            Assert.False(File.Exists(document.OriginalPath + ".json"));
+        }
+        finally
+        {
+            inbox.Delete(true);
+            store.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task UpdateSidecarAsync_WritesChangedValues()
+    {
+        var inbox = Directory.CreateTempSubdirectory();
+        var store = Directory.CreateTempSubdirectory();
+        var source = Path.Combine(inbox.FullName, "scan.png");
+        await File.WriteAllTextAsync(source, "fake image bytes");
+
+        var document = new Document(source, "c1b2c3d4e5f6aaaa0000000000000000000000000000000000000000000000cc");
+        document.ApplyAnalysis(new DocumentAnalysis("Amt", "Bescheid", "Info.", new List<Appointment>(), true));
+        var archive = new FileSystemDocumentArchive(new StorageOptions { StorePath = store.FullName });
+        document.Relocate(await archive.FileAsync(document));
+
+        try
+        {
+            document.SetActionRequired(false);
+            await archive.UpdateSidecarAsync(document);
+
+            var sidecar = await File.ReadAllTextAsync(document.OriginalPath + ".json");
+            Assert.Contains("\"actionRequired\": false", sidecar);
+        }
+        finally
+        {
+            inbox.Delete(true);
+            store.Delete(true);
+        }
+    }
 }

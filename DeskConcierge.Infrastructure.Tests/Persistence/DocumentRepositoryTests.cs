@@ -110,6 +110,21 @@ public class DocumentRepositoryTests
         Assert.Equal(new[] { "Amt", "Stadtwerke Musterstadt" }, senders);
     }
 
+    [Fact]
+    public async Task DeleteAsync_RemovesDocument()
+    {
+        using var connection = new SqliteConnection("Data Source=:memory:");
+        connection.Open();
+        await using var context = CreateContext(connection);
+        var repository = new DocumentRepository(context);
+        var document = new Document("/inbox/a.pdf", "hash-a");
+        await repository.AddAsync(document);
+
+        await repository.DeleteAsync(document);
+
+        Assert.Null(await repository.GetByIdAsync(document.Id));
+    }
+
     private static Document CreateWithSender(string hash, string sender)
     {
         var document = new Document($"/inbox/{hash}.pdf", hash);
