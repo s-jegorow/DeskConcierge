@@ -10,7 +10,7 @@ Files stay the source of truth, the database is just a throwaway index.
 
 `ingest -> OCR -> heuristics -> LLM -> archive -> happy user`
 
-- **ingest**: upload, hash, dedup, drop in `data/inbox/`
+- **ingest**: upload, hash, dedup, drop in `data/inbox/`, queue it. the upload returns right away, a background worker does the rest one doc at a time
 - **OCR**: Tesseract (CLI), German + English, confidence per word
 - **heuristics**: regex for IBAN (mod-97 checked), date, amount, invoice number, each with a confidence
 - **LLM**: local Ollama reads the OCR text and returns sender / type / summary / dates / action-needed as forced JSON
@@ -52,5 +52,4 @@ xUnit. no running model needed, the LLM and OCR are faked.
 
 - reprocessing for already-archived docs (currently only re-runs the pipeline on inbox leftovers, not files already filed into `data/store/`)
 - image preprocessing: straighten/crop a crooked phone photo into a clean scan
-- run ocr + llm in the background, so the upload returns right away
 - rebuild the db from the json sidecars

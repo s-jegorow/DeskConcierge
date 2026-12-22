@@ -22,6 +22,7 @@ public class DocumentReprocessorTests : IDisposable
     {
         var inboxFile = CreateTempFile("inbox", "letter.png");
         var document = new Document(inboxFile, "hash-1");
+        document.MarkFailed("ocr_failed");
         var repository = new FakeRepository(document);
         var archive = new FakeArchive();
         var reprocessor = new DocumentReprocessor(repository,
@@ -34,6 +35,7 @@ public class DocumentReprocessorTests : IDisposable
         Assert.Equal(1, archive.FileCount);
         Assert.StartsWith("/store/archived/", document.OriginalPath);
         Assert.Contains(document, repository.Updated);
+        Assert.Equal(DocumentStatus.Done, document.Status);
     }
 
     [Fact]

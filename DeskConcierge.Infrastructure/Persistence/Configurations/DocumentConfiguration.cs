@@ -23,6 +23,11 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         builder.HasIndex(d => d.ContentHash)
             .IsUnique();
 
+        builder.Property(d => d.Status)
+            .HasConversion<string>()
+            .HasMaxLength(20);
+        builder.Property(d => d.ErrorCode);
+
         builder.Property(d => d.OcrText);
         builder.Property(d => d.OcrConfidence);
 

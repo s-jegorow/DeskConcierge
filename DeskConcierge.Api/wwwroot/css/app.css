@@ -245,6 +245,7 @@ body {
 .doc-item:hover { background: var(--bg-row-hover); }
 .doc-item.selected { background: var(--bg-row-sel); }
 .doc-item.action-required { box-shadow: inset 3px 0 0 var(--accent); }
+.doc-item.busy .doc-item-sender { color: var(--text-muted); }
 
 .doc-item-sender {
   font-size: var(--fs-body);

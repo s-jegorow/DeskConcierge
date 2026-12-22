@@ -2,7 +2,6 @@ using System.Text;
 using DeskConcierge.Core.Abstractions;
 using DeskConcierge.Core.Application;
 using DeskConcierge.Core.Domain;
-using DeskConcierge.Core.Pipeline;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -13,38 +12,32 @@ public class DocumentIntakeServiceTests
     private const string AbcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     [Fact]
-    public async Task IngestAsync_NewContent_StoresPersistsAndAppliesOcr()
+    public async Task IngestAsync_NewContent_StoresSavesAsPendingAndQueues()
     {
         var repository = new FakeRepository();
         var storage = new FakeStorage();
-        var ocr = new FakeOcrEngine();
-        var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
+        var queue = new DocumentQueue();
+        var service = new DocumentIntakeService(repository, storage, queue, NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
 
         Assert.Equal(IngestOutcome.Created, result.Outcome);
         Assert.Equal(AbcHash, result.Document.ContentHash);
+        Assert.Equal(DocumentStatus.Pending, result.Document.Status);
+        Assert.Equal("/inbox/scan.pdf", result.Document.OriginalPath);
         Assert.Single(repository.Saved);
         Assert.Equal(1, storage.SaveCount);
-        Assert.Equal(1, ocr.ReadCount);
-        Assert.Equal("hello world", result.Document.OcrText);
-        Assert.Equal(95f, result.Document.OcrConfidence);
-        Assert.StartsWith("/store/archived/", result.Document.OriginalPath);
+        Assert.Equal(result.Document.Id, await FirstQueuedAsync(queue));
     }
 
     [Fact]
-    public async Task IngestAsync_DuplicateContent_SkipsStorageOcrAndReturnsExisting()
+    public async Task IngestAsync_DuplicateContent_SkipsStorageAndReturnsExisting()
     {
         var existing = new Document("/inbox/old.pdf", AbcHash);
         var repository = new FakeRepository(existing);
         var storage = new FakeStorage();
-        var ocr = new FakeOcrEngine();
-        var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
+        var service = new DocumentIntakeService(repository, storage, new DocumentQueue(), NullLogger<DocumentIntakeService>.Instance);
         using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
 
         var result = await service.IngestAsync(content, "scan.pdf");
@@ -53,130 +46,21 @@ public class DocumentIntakeServiceTests
         Assert.Same(existing, result.Document);
         Assert.Empty(repository.Saved);
         Assert.Equal(0, storage.SaveCount);
-        Assert.Equal(0, ocr.ReadCount);
     }
 
-    [Fact]
-    public async Task IngestAsync_RunsFieldExtractionOnOcrText()
+    private static async Task<Guid> FirstQueuedAsync(DocumentQueue queue)
     {
-        var repository = new FakeRepository();
-        var storage = new FakeStorage();
-        var ocr = new FakeOcrEngine("Bitte zahlen auf DE89 3704 0044 0532 0130 00");
-        var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(repository, ocr, new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
-        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
-
-        var result = await service.IngestAsync(content, "scan.pdf");
-
-        Assert.Equal("DE89370400440532013000", result.Document.Iban);
-    }
-
-    [Fact]
-    public async Task IngestAsync_AppliesAnalysisToDocument()
-    {
-        var repository = new FakeRepository();
-        var analysis = new DocumentAnalysis("Stadtwerke Musterstadt", "Rechnung", "Stromabrechnung.",
-            new[] { new Appointment("30.06.2026", "Zahlungsziel") }, true);
-        var service = new DocumentIntakeService(repository, new FakeStorage(),
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(analysis), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
-        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
-
-        var result = await service.IngestAsync(content, "scan.pdf");
-
-        Assert.Equal("Stadtwerke Musterstadt", result.Document.Sender);
-        Assert.Equal("Rechnung", result.Document.DocumentType);
-        Assert.True(result.Document.ActionRequired);
-    }
-
-    [Fact]
-    public async Task IngestAsync_AnalyzerThrows_StillCreatesDocument()
-    {
-        var repository = new FakeRepository();
-        var service = new DocumentIntakeService(repository, new FakeStorage(),
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeDocumentAnalyzer(throws: true), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
-        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
-
-        var result = await service.IngestAsync(content, "scan.pdf");
-
-        Assert.Equal(IngestOutcome.Created, result.Outcome);
-        Assert.Single(repository.Saved);
-        Assert.Null(result.Document.Sender);
-    }
-
-    [Fact]
-    public async Task IngestAsync_OcrFails_RemovesInboxFile()
-    {
-        var repository = new FakeRepository();
-        var storage = new FakeStorage();
-        var service = new DocumentIntakeService(repository, storage,
-            new DocumentPipeline(repository, new FakeOcrEngine(throws: true), new FieldExtractor(), new FakeDocumentAnalyzer(), new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
-        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.IngestAsync(content, "scan.pdf"));
-
-        Assert.Equal(new[] { "/inbox/scan.pdf" }, storage.Deleted);
-        Assert.Empty(repository.Saved);
-    }
-
-    [Fact]
-    public async Task IngestAsync_PassesKnownSendersToAnalyzer()
-    {
-        var repository = new FakeRepository();
-        repository.Senders.Add("Stadtwerke Musterstadt");
-        var analyzer = new FakeDocumentAnalyzer();
-        var service = new DocumentIntakeService(repository, new FakeStorage(),
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), analyzer, new FakeArchive(), NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentIntakeService>.Instance);
-        using var content = new MemoryStream(Encoding.UTF8.GetBytes("abc"));
-
-        await service.IngestAsync(content, "scan.pdf");
-
-        Assert.Equal(new[] { "Stadtwerke Musterstadt" }, analyzer.ReceivedSenders);
-    }
-
-    private sealed class FakeDocumentAnalyzer : IDocumentAnalyzer
-    {
-        private readonly DocumentAnalysis? _analysis;
-        private readonly bool _throws;
-
-        public FakeDocumentAnalyzer(DocumentAnalysis? analysis = null, bool throws = false)
-        {
-            _analysis = analysis;
-            _throws = throws;
-        }
-
-        public IReadOnlyList<string>? ReceivedSenders { get; private set; }
-
-        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
-        {
-            ReceivedSenders = knownSenders;
-            if (_throws)
-                throw new InvalidOperationException("model down");
-            return Task.FromResult(_analysis);
-        }
-    }
-
-    private sealed class FakeArchive : IDocumentArchive
-    {
-        public Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public Task<string> FileAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.FromResult($"/store/archived/{document.Id}{Path.GetExtension(document.OriginalPath)}");
-
-        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await foreach (var id in queue.ReadAllAsync(timeout.Token))
+            return id;
+        return Guid.Empty;
     }
 
     private sealed class FakeRepository : IDocumentRepository
     {
-        private readonly Document? _existing;
+        private readonly List<Document> _documents;
 
-        public FakeRepository(Document? existing = null) => _existing = existing;
+        public FakeRepository(params Document[] documents) => _documents = documents.ToList();
 
         public List<Document> Saved { get; } = new();
         public List<string> Senders { get; } = new();
@@ -184,6 +68,7 @@ public class DocumentIntakeServiceTests
         public Task AddAsync(Document document, CancellationToken cancellationToken = default)
         {
             Saved.Add(document);
+            _documents.Add(document);
             return Task.CompletedTask;
         }
 
@@ -194,13 +79,13 @@ public class DocumentIntakeServiceTests
             => Task.CompletedTask;
 
         public Task<Document?> FindByHashAsync(string contentHash, CancellationToken cancellationToken = default)
-            => Task.FromResult(_existing is not null && _existing.ContentHash == contentHash ? _existing : null);
+            => Task.FromResult(_documents.FirstOrDefault(d => d.ContentHash == contentHash));
 
         public Task<IReadOnlyList<Document>> GetAllAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Document>>(Saved);
+            => Task.FromResult<IReadOnlyList<Document>>(_documents);
 
         public Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult(Saved.FirstOrDefault(d => d.Id == id));
+            => Task.FromResult(_documents.FirstOrDefault(d => d.Id == id));
 
         public Task<IReadOnlyList<string>> GetSendersAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<string>>(Senders);
@@ -209,7 +94,6 @@ public class DocumentIntakeServiceTests
     private sealed class FakeStorage : IDocumentStorage
     {
         public int SaveCount { get; private set; }
-        public List<string> Deleted { get; } = new();
 
         public Task<string> SaveAsync(Stream content, string fileName, CancellationToken cancellationToken = default)
         {
@@ -217,28 +101,6 @@ public class DocumentIntakeServiceTests
             return Task.FromResult($"/inbox/{fileName}");
         }
 
-        public void Delete(string path) => Deleted.Add(path);
-    }
-
-    private sealed class FakeOcrEngine : IOcrEngine
-    {
-        private readonly string _text;
-        private readonly bool _throws;
-
-        public FakeOcrEngine(string text = "hello world", bool throws = false)
-        {
-            _text = text;
-            _throws = throws;
-        }
-
-        public int ReadCount { get; private set; }
-
-        public Task<OcrResult> ReadAsync(string filePath, CancellationToken cancellationToken = default)
-        {
-            ReadCount++;
-            if (_throws)
-                throw new InvalidOperationException("tesseract missing");
-            return Task.FromResult(new OcrResult(_text, 95f));
-        }
+        public void Delete(string path) { }
     }
 }

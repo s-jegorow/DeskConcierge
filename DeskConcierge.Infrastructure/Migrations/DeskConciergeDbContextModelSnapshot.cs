@@ -52,6 +52,9 @@ namespace DeskConcierge.Infrastructure.Migrations
                     b.Property<string>("DocumentType")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Iban")
                         .HasColumnType("TEXT");
 
@@ -75,6 +78,11 @@ namespace DeskConcierge.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Sender")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Summary")

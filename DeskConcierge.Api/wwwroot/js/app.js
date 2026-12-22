@@ -21,6 +21,8 @@ const TEXTS = {
     loadFailed: "Dokumente konnten nicht geladen werden.",
     resultCount: "{count} von {total} Dokumenten",
     processing: "Wird verarbeitet ...",
+    queued: "In der Warteschlange",
+    uploading: "Wird hochgeladen ...",
     waiting: "Wartet",
     dismiss: "Ausblenden",
     uploadFailed: "Fehler beim Upload",
@@ -78,6 +80,8 @@ const TEXTS = {
     loadFailed: "Could not load documents.",
     resultCount: "{count} of {total} documents",
     processing: "Processing ...",
+    queued: "Queued",
+    uploading: "Uploading ...",
     waiting: "Waiting",
     dismiss: "Dismiss",
     uploadFailed: "Upload failed",
@@ -149,7 +153,8 @@ let detailView = "original";
 let groupBy = "time";
 let uploads = [];
 let uploadRunning = false;
-let uploadTimer = null;
+let renderedDetailKey = null;
+let pollTimer = null;
 let nextUploadId = 1;
 
 function esc(str) {
@@ -196,8 +201,30 @@ function mapDoc(d) {
     invoiceNumber: d.invoiceNumber || null,
     originalPath: d.originalPath || "",
     appointments: Array.isArray(d.appointments) ? d.appointments : [],
-    ocrText: d.ocrText || ""
+    ocrText: d.ocrText || "",
+    status: d.status || "done",
+    errorCode: d.errorCode || null,
+    fileName: (d.originalPath || "").split(/[\\/]/).pop().replace(/^[0-9a-f]{32}_/, "")
   };
+}
+
+function isBusy(doc) {
+  return doc.status === "pending" || doc.status === "processing";
+}
+
+function errorTextFor(code) {
+  return t(ERROR_KEYS[code] ?? "errorProcessingFailed");
+}
+
+function elapsedHtml(since) {
+  return `<span class="elapsed" data-since="${since}">${formatElapsed(since)}</span>`;
+}
+
+function statusMeta(doc) {
+  if (doc.status === "pending") return esc(t("queued"));
+  if (doc.status === "processing") return `${esc(t("processing"))} ${elapsedHtml(Date.parse(doc.created))}`;
+  if (doc.status === "failed") return `<span class="pending-error">${esc(errorTextFor(doc.errorCode))}</span>`;
+  return `${esc(doc.type)} &middot; ${esc(doc.dateDisplay)}`;
 }
 
 function populateFilters() {
@@ -268,13 +295,13 @@ function formatElapsed(startedAt) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-function updatePendingTime() {
-  const running = uploads.find(u => u.state === "running");
-  const el = document.getElementById("pending-time");
-  if (el && running) el.textContent = formatElapsed(running.startedAt);
+function updateElapsed() {
+  document.querySelectorAll(".elapsed").forEach(el => {
+    el.textContent = formatElapsed(Number(el.dataset.since));
+  });
 }
 
-// upload placeholder with elapsed time, actual steps might follow once bg processing works
+// placeholder while the file is uploading, processing status comes from the server afterwards
 function renderPendingItem(upload) {
   const item = document.createElement("div");
   item.className = "doc-item pending";
@@ -283,7 +310,7 @@ function renderPendingItem(upload) {
   if (upload.state === "error") {
     meta = `<span class="pending-error">${esc(upload.error)}</span><button class="pending-close" title="${esc(t("dismiss"))}">&#x2715;</button>`;
   } else if (upload.state === "running") {
-    meta = `${esc(t("processing"))} <span id="pending-time">${formatElapsed(upload.startedAt)}</span>`;
+    meta = `${esc(t("uploading"))} ${elapsedHtml(upload.startedAt)}`;
   } else {
     meta = esc(t("waiting"));
   }
@@ -329,11 +356,12 @@ function renderList(filtered) {
     group.items.forEach(doc => {
       const item = document.createElement("div");
       item.className = "doc-item" +
+        (doc.status !== "done" ? " busy" : "") +
         (doc.actionRequired ? " action-required" : "") +
         (doc.id === selectedId ? " selected" : "");
       item.innerHTML =
-        `<div class="doc-item-sender">${esc(doc.sender)}</div>` +
-        `<div class="doc-item-meta">${esc(doc.type)} &middot; ${esc(doc.dateDisplay)}</div>`;
+        `<div class="doc-item-sender">${esc(doc.status === "done" ? doc.sender : doc.fileName)}</div>` +
+        `<div class="doc-item-meta">${statusMeta(doc)}</div>`;
       item.addEventListener("click", () => selectDoc(doc.id));
       body.appendChild(item);
     });
@@ -354,7 +382,64 @@ function field(label, value, copyValue) {
   return `<dt>${label}</dt><dd><span>${esc(value)}</span>${copyBtn}</dd>`;
 }
 
+function originalView(doc) {
+  const originalUrl = `/api/documents/${encodeURIComponent(doc.id)}/original`;
+  const media = doc.originalPath.toLowerCase().endsWith(".pdf")
+    ? `<iframe class="original-frame" src="${originalUrl}" title="Original"></iframe>`
+    : `<img class="original-image" src="${originalUrl}" alt="Original">`;
+  return `${media}
+    <a class="original-link" href="${originalUrl}" target="_blank" rel="noopener">${esc(t("openOriginal"))}</a>`;
+}
+
+function deleteButtonHtml() {
+  return `<button class="delete-btn" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}">${TRASH_ICON}</button>`;
+}
+
+function wireDeleteButton(panel, doc) {
+  const deleteBtn = panel.querySelector(".delete-btn");
+  let confirmTimer = null;
+  deleteBtn.addEventListener("click", async () => {
+    if (!deleteBtn.classList.contains("confirm")) {
+      deleteBtn.classList.add("confirm");
+      deleteBtn.innerHTML = `${TRASH_ICON}<span>${esc(t("confirmDelete"))}</span>`;
+      confirmTimer = setTimeout(() => {
+        deleteBtn.classList.remove("confirm");
+        deleteBtn.innerHTML = TRASH_ICON;
+      }, 3000);
+      return;
+    }
+    clearTimeout(confirmTimer);
+    await deleteDocument(doc.id);
+  });
+}
+
+function renderBusyDetail(doc) {
+  const panel = document.getElementById("detail-panel");
+  panel.innerHTML = `
+    <div class="detail-head">
+      <div class="detail-head-row">
+        <div>
+          <div class="detail-sender">${esc(doc.fileName)}</div>
+          <div class="detail-type-date">${statusMeta(doc)}</div>
+        </div>
+        ${deleteButtonHtml()}
+      </div>
+    </div>
+
+    <div class="section">
+      ${originalView(doc)}
+    </div>
+  `;
+  wireDeleteButton(panel, doc);
+}
+
 function renderDetail(doc) {
+  renderedDetailKey = doc.id + "|" + doc.status + "|" + doc.actionRequired;
+  if (doc.status !== "done") {
+    renderBusyDetail(doc);
+    return;
+  }
+
   const panel = document.getElementById("detail-panel");
 
   const actionHtml = doc.actionRequired
@@ -382,14 +467,8 @@ function renderDetail(doc) {
     ? `<pre class="ocr-text">${esc(doc.ocrText)}</pre>`
     : `<div class="ocr-text na">${esc(t("noText"))}</div>`;
 
-  const originalUrl = `/api/documents/${encodeURIComponent(doc.id)}/original`;
-  const originalHtml = doc.originalPath.toLowerCase().endsWith(".pdf")
-    ? `<iframe class="original-frame" src="${originalUrl}" title="Original"></iframe>`
-    : `<img class="original-image" src="${originalUrl}" alt="Original">`;
-
   const viewHtml = detailView === "original"
-    ? `${originalHtml}
-       <a class="original-link" href="${originalUrl}" target="_blank" rel="noopener">${esc(t("openOriginal"))}</a>`
+    ? originalView(doc)
     : `<div class="conf-note">${esc(t("ocrAccuracy"))}: ${conf}</div>
        ${ocrHtml}`;
 
@@ -400,7 +479,7 @@ function renderDetail(doc) {
           <div class="detail-sender">${esc(doc.sender)}</div>
           <div class="detail-type-date">${esc(doc.type)} &middot; ${esc(t("received"))} ${esc(doc.dateDisplay)}</div>
         </div>
-        <button class="delete-btn" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}">${TRASH_ICON}</button>
+        ${deleteButtonHtml()}
       </div>
       ${actionHtml}
     </div>
@@ -434,21 +513,7 @@ function renderDetail(doc) {
   const actionBtn = panel.querySelector("[data-action]");
   actionBtn.addEventListener("click", () => setActionRequired(doc.id, actionBtn.dataset.action === "true"));
 
-  const deleteBtn = panel.querySelector(".delete-btn");
-  let confirmTimer = null;
-  deleteBtn.addEventListener("click", async () => {
-    if (!deleteBtn.classList.contains("confirm")) {
-      deleteBtn.classList.add("confirm");
-      deleteBtn.innerHTML = `${TRASH_ICON}<span>${esc(t("confirmDelete"))}</span>`;
-      confirmTimer = setTimeout(() => {
-        deleteBtn.classList.remove("confirm");
-        deleteBtn.innerHTML = TRASH_ICON;
-      }, 3000);
-      return;
-    }
-    clearTimeout(confirmTimer);
-    await deleteDocument(doc.id);
-  });
+  wireDeleteButton(panel, doc);
 
   panel.querySelectorAll(".copy-btn").forEach(btn =>
     btn.addEventListener("click", async () => {
@@ -490,8 +555,9 @@ function applyFilters() {
 
   if (selectedId !== null) {
     const doc = docs.find(d => d.id === selectedId);
-    if (doc) renderDetail(doc);
+    if (doc && renderedDetailKey !== doc.id + "|" + doc.status + "|" + doc.actionRequired) renderDetail(doc);
   } else {
+    renderedDetailKey = null;
     document.getElementById("detail-panel").innerHTML =
       `<p class="detail-empty">${esc(docs.length === 0 ? t("nothingUploaded") : t("noSelection"))}</p>`;
   }
@@ -555,6 +621,19 @@ async function loadDocuments() {
   docs = data.map(mapDoc);
   populateFilters();
   applyFilters();
+  schedulePoll();
+}
+
+function schedulePoll() {
+  if (pollTimer || !docs.some(isBusy)) return;
+  pollTimer = setTimeout(async () => {
+    pollTimer = null;
+    try {
+      await loadDocuments();
+    } catch {
+      schedulePoll();
+    }
+  }, 3000);
 }
 
 const searchInput = document.getElementById("search-input");
@@ -623,14 +702,13 @@ async function processUploads() {
     upload.state = "running";
     upload.startedAt = Date.now();
     renderList(getFilteredDocs());
-    uploadTimer = setInterval(updatePendingTime, 1000);
 
     try {
       const data = new FormData();
       data.append("file", upload.file);
       const response = await fetch("/api/documents", { method: "POST", body: data });
 
-      if (response.status === 201) {
+      if (response.status === 202) {
         summary.added++;
         removeUpload(upload);
         selectedId = null; // let the newest land on top and get selected
@@ -646,8 +724,6 @@ async function processUploads() {
       summary.failed++;
       upload.state = "error";
       upload.error = t("uploadFailed");
-    } finally {
-      clearInterval(uploadTimer);
     }
 
     try {
@@ -693,6 +769,7 @@ window.addEventListener("drop", e => {
 async function init() {
   await loadConfig();
   applyTexts();
+  setInterval(updateElapsed, 1000);
   try {
     await loadDocuments();
   } catch {

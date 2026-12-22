@@ -8,6 +8,8 @@ public sealed class Document
     public string OriginalPath { get; private set; }
     public DateTimeOffset CreatedAt { get; }
     public string ContentHash { get; }
+    public DocumentStatus Status { get; private set; }
+    public string? ErrorCode { get; private set; }
     public string? OcrText { get; private set; }
     public float? OcrConfidence { get; private set; }
 
@@ -38,6 +40,25 @@ public sealed class Document
         OriginalPath = originalPath;
         ContentHash = contentHash;
         CreatedAt = DateTimeOffset.UtcNow;
+        Status = DocumentStatus.Pending;
+    }
+
+    public void MarkProcessing()
+    {
+        Status = DocumentStatus.Processing;
+        ErrorCode = null;
+    }
+
+    public void MarkDone()
+    {
+        Status = DocumentStatus.Done;
+        ErrorCode = null;
+    }
+
+    public void MarkFailed(string errorCode)
+    {
+        Status = DocumentStatus.Failed;
+        ErrorCode = errorCode;
     }
 
     public void ApplyOcr(string text, float confidence)

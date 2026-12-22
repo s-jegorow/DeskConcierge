@@ -1,3 +1,4 @@
+using DeskConcierge.Api.Workers;
 using DeskConcierge.Core.Abstractions;
 using DeskConcierge.Core.Application;
 using DeskConcierge.Core.Pipeline;
@@ -34,6 +35,9 @@ builder.Services.AddScoped<IOcrEngine, TesseractOcrEngine>();
 builder.Services.AddScoped<FieldExtractor>();
 builder.Services.AddScoped<DocumentPipeline>();
 builder.Services.AddScoped<DocumentIntakeService>();
+builder.Services.AddScoped<DocumentProcessor>();
+builder.Services.AddSingleton<DocumentQueue>();
+builder.Services.AddHostedService<DocumentProcessingWorker>();
 builder.Services.AddScoped<DocumentReprocessor>();
 
 var language = builder.Configuration["Language"]?.ToLowerInvariant() == "en" ? "en" : "de";
@@ -71,27 +75,10 @@ app.MapGet("/api/health", () => new { status = "ok" });
 
 app.MapGet("/api/config", () => new { language });
 
-app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intake, ILogger<Program> logger, CancellationToken ct) =>
+app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intake, CancellationToken ct) =>
 {
     await using var stream = file.OpenReadStream();
-
-    IngestResult result;
-    try
-    {
-        result = await intake.IngestAsync(stream, file.FileName, ct);
-    }
-    catch (OcrException ex)
-    {
-        logger.LogError(ex, "ocr failed for {FileName}", file.FileName);
-        return ex.Error == OcrError.Unavailable
-            ? Results.Json(new { error = "ocr_unavailable" }, statusCode: 503)
-            : Results.Json(new { error = "ocr_failed" }, statusCode: 422);
-    }
-    catch (Exception ex) when (ex is not OperationCanceledException)
-    {
-        logger.LogError(ex, "processing failed for {FileName}", file.FileName);
-        return Results.Json(new { error = "processing_failed" }, statusCode: 500);
-    }
+    var result = await intake.IngestAsync(stream, file.FileName, ct);
 
     var dto = new
     {
@@ -103,7 +90,7 @@ app.MapPost("/api/documents", async (IFormFile file, DocumentIntakeService intak
 
     // open question: 409 Conflict or 200 with the existing doc? going with 409 for now
     return result.Outcome == IngestOutcome.Created
-        ? Results.Created($"/api/documents/{result.Document.Id}", dto)
+        ? Results.Accepted($"/api/documents/{result.Document.Id}", dto)
         : Results.Conflict(dto);
 }).DisableAntiforgery();
 
@@ -116,6 +103,8 @@ app.MapGet("/api/documents", async (IDocumentRepository repository, Cancellation
         d.OriginalPath,
         d.CreatedAt,
         d.ContentHash,
+        Status = d.Status.ToString().ToLowerInvariant(),
+        d.ErrorCode,
         d.OcrConfidence,
         d.Iban,
         d.Date,
@@ -150,6 +139,8 @@ app.MapGet("/api/documents/{id:guid}", async (Guid id, IDocumentRepository repos
             document.OriginalPath,
             document.CreatedAt,
             document.ContentHash,
+            Status = document.Status.ToString().ToLowerInvariant(),
+            document.ErrorCode,
             document.OcrConfidence,
             document.OcrText,
             document.Iban,

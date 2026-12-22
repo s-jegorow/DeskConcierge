@@ -1,4 +1,5 @@
 using DeskConcierge.Core.Abstractions;
+using DeskConcierge.Core.Domain;
 using Microsoft.Extensions.Logging;
 
 namespace DeskConcierge.Core.Application;
@@ -20,7 +21,10 @@ public sealed class DocumentReprocessor
     public async Task<int> ReprocessInboxAsync(CancellationToken cancellationToken = default)
     {
         var documents = await _repository.GetAllAsync(cancellationToken);
-        var leftovers = documents.Where(d => IsInInbox(d.OriginalPath) && File.Exists(d.OriginalPath)).ToList();
+        var leftovers = documents
+            .Where(d => d.Status is not (DocumentStatus.Pending or DocumentStatus.Processing))
+            .Where(d => IsInInbox(d.OriginalPath) && File.Exists(d.OriginalPath))
+            .ToList();
 
         _logger.LogInformation("reprocessing {Count} inbox leftover(s)", leftovers.Count);
 
@@ -28,6 +32,7 @@ public sealed class DocumentReprocessor
         foreach (var document in leftovers)
         {
             await _pipeline.ProcessAsync(document, cancellationToken);
+            document.MarkDone();
 
             await _repository.UpdateAsync(document, cancellationToken);
             _logger.LogInformation("reprocessed {Id} -> {ArchivedPath}", document.Id, document.OriginalPath);
