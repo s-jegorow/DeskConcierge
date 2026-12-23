@@ -77,6 +77,9 @@ namespace DeskConcierge.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTimeOffset?>("ProcessingStartedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Sender")
                         .HasColumnType("TEXT");
 

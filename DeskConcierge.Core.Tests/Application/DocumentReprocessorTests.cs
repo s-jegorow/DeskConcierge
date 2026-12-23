@@ -1,7 +1,6 @@
 using DeskConcierge.Core.Abstractions;
 using DeskConcierge.Core.Application;
 using DeskConcierge.Core.Domain;
-using DeskConcierge.Core.Pipeline;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -18,57 +17,46 @@ public class DocumentReprocessorTests : IDisposable
     }
 
     [Fact]
-    public async Task ReprocessInboxAsync_InboxLeftover_ArchivesAndUpdates()
+    public async Task ReprocessAllAsync_DoneAndFailed_AreQueuedAsPending()
     {
-        var inboxFile = CreateTempFile("inbox", "letter.png");
-        var document = new Document(inboxFile, "hash-1");
-        document.MarkFailed("ocr_failed");
-        var repository = new FakeRepository(document);
-        var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentReprocessor>.Instance);
+        var done = new Document(CreateTempFile("store", "a.pdf"), "hash-1");
+        done.MarkDone();
+        var failed = new Document(CreateTempFile("inbox", "b.pdf"), "hash-2");
+        failed.MarkFailed("ocr_failed");
+        var repository = new FakeRepository(done, failed);
+        var queue = new DocumentQueue();
+        var reprocessor = new DocumentReprocessor(repository, queue, NullLogger<DocumentReprocessor>.Instance);
 
-        var count = await reprocessor.ReprocessInboxAsync();
+        var count = await reprocessor.ReprocessAllAsync();
 
-        Assert.Equal(1, count);
-        Assert.Equal(1, archive.FileCount);
-        Assert.StartsWith("/store/archived/", document.OriginalPath);
-        Assert.Contains(document, repository.Updated);
-        Assert.Equal(DocumentStatus.Done, document.Status);
+        Assert.Equal(2, count);
+        Assert.Equal(DocumentStatus.Pending, done.Status);
+        Assert.Equal(DocumentStatus.Pending, failed.Status);
+        Assert.Null(failed.ErrorCode);
+        Assert.Equal(new[] { done.Id, failed.Id }, await ReadQueuedAsync(queue, 2));
     }
 
     [Fact]
-    public async Task ReprocessInboxAsync_AlreadyArchived_IsSkipped()
+    public async Task ReprocessAllAsync_SkipsPendingAndMissingFiles()
     {
-        var document = new Document("/store/2026/Acme/file.png", "hash-2");
-        var repository = new FakeRepository(document);
-        var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentReprocessor>.Instance);
+        var pending = new Document(CreateTempFile("inbox", "a.pdf"), "hash-1");
+        var gone = new Document("/store/2026/Amt/missing.pdf", "hash-2");
+        gone.MarkDone();
+        var repository = new FakeRepository(pending, gone);
+        var reprocessor = new DocumentReprocessor(repository, new DocumentQueue(), NullLogger<DocumentReprocessor>.Instance);
 
-        var count = await reprocessor.ReprocessInboxAsync();
+        var count = await reprocessor.ReprocessAllAsync();
 
         Assert.Equal(0, count);
-        Assert.Equal(0, archive.FileCount);
         Assert.Empty(repository.Updated);
     }
 
     [Fact]
-    public async Task ReprocessInboxAsync_InboxRecordButFileGone_IsSkipped()
+    public async Task ReprocessAsync_UnknownId_ReturnsFalse()
     {
-        var document = new Document("/inbox/missing.png", "hash-3");
-        var repository = new FakeRepository(document);
-        var archive = new FakeArchive();
-        var reprocessor = new DocumentReprocessor(repository,
-            new DocumentPipeline(repository, new FakeOcrEngine(), new FieldExtractor(), new FakeAnalyzer(), archive, NullLogger<DocumentPipeline>.Instance),
-            NullLogger<DocumentReprocessor>.Instance);
+        var reprocessor = new DocumentReprocessor(new FakeRepository(), new DocumentQueue(), NullLogger<DocumentReprocessor>.Instance);
 
-        var count = await reprocessor.ReprocessInboxAsync();
-
-        Assert.Equal(0, count);
-        Assert.Equal(0, archive.FileCount);
+        Assert.False(await reprocessor.ReprocessAsync(Guid.NewGuid()));
     }
 
     private string CreateTempFile(string subfolder, string fileName)
@@ -80,21 +68,17 @@ public class DocumentReprocessorTests : IDisposable
         return path;
     }
 
-    private sealed class FakeArchive : IDocumentArchive
+    private static async Task<List<Guid>> ReadQueuedAsync(DocumentQueue queue, int count)
     {
-        public Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
-        public int FileCount { get; private set; }
-
-        public Task<string> FileAsync(Document document, CancellationToken cancellationToken = default)
+        var ids = new List<Guid>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await foreach (var id in queue.ReadAllAsync(timeout.Token))
         {
-            FileCount++;
-            return Task.FromResult($"/store/archived/{document.Id}{Path.GetExtension(document.OriginalPath)}");
+            ids.Add(id);
+            if (ids.Count == count)
+                break;
         }
-
-        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        return ids;
     }
 
     private sealed class FakeRepository : IDocumentRepository
@@ -108,14 +92,14 @@ public class DocumentReprocessorTests : IDisposable
         public Task AddAsync(Document document, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
 
-        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-
         public Task UpdateAsync(Document document, CancellationToken cancellationToken = default)
         {
             Updated.Add(document);
             return Task.CompletedTask;
         }
+
+        public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
 
         public Task<Document?> FindByHashAsync(string contentHash, CancellationToken cancellationToken = default)
             => Task.FromResult<Document?>(null);
@@ -128,17 +112,5 @@ public class DocumentReprocessorTests : IDisposable
 
         public Task<IReadOnlyList<string>> GetSendersAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
-    }
-
-    private sealed class FakeOcrEngine : IOcrEngine
-    {
-        public Task<OcrResult> ReadAsync(string filePath, CancellationToken cancellationToken = default)
-            => Task.FromResult(new OcrResult("hello world", 90f));
-    }
-
-    private sealed class FakeAnalyzer : IDocumentAnalyzer
-    {
-        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
-            => Task.FromResult<DocumentAnalysis?>(null);
     }
 }

@@ -27,6 +27,7 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
             .HasConversion<string>()
             .HasMaxLength(20);
         builder.Property(d => d.ErrorCode);
+        builder.Property(d => d.ProcessingStartedAt);
 
         builder.Property(d => d.OcrText);
         builder.Property(d => d.OcrConfidence);

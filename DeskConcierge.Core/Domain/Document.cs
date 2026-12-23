@@ -10,6 +10,7 @@ public sealed class Document
     public string ContentHash { get; }
     public DocumentStatus Status { get; private set; }
     public string? ErrorCode { get; private set; }
+    public DateTimeOffset? ProcessingStartedAt { get; private set; }
     public string? OcrText { get; private set; }
     public float? OcrConfidence { get; private set; }
 
@@ -30,23 +31,38 @@ public sealed class Document
     public string? AppointmentsJson { get; private set; }
 
     public Document(string originalPath, string contentHash)
+        : this(Guid.NewGuid(), originalPath, contentHash, DateTimeOffset.UtcNow)
+    {
+    }
+
+    private Document(Guid id, string originalPath, string contentHash, DateTimeOffset createdAt)
     {
         if (string.IsNullOrWhiteSpace(originalPath))
             throw new ArgumentException("Original path must not be empty.", nameof(originalPath));
         if (string.IsNullOrWhiteSpace(contentHash))
             throw new ArgumentException("Content hash must not be empty.", nameof(contentHash));
 
-        Id = Guid.NewGuid();
+        Id = id;
         OriginalPath = originalPath;
         ContentHash = contentHash;
-        CreatedAt = DateTimeOffset.UtcNow;
+        CreatedAt = createdAt;
         Status = DocumentStatus.Pending;
+    }
+
+    public static Document Restore(Guid id, string originalPath, string contentHash, DateTimeOffset createdAt)
+        => new(id, originalPath, contentHash, createdAt);
+
+    public void MarkPending()
+    {
+        Status = DocumentStatus.Pending;
+        ErrorCode = null;
     }
 
     public void MarkProcessing()
     {
         Status = DocumentStatus.Processing;
         ErrorCode = null;
+        ProcessingStartedAt = DateTimeOffset.UtcNow;
     }
 
     public void MarkDone()

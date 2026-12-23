@@ -38,7 +38,7 @@ public sealed class DocumentPipeline
             if (analysis is not null)
                 document.ApplyAnalysis(analysis);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "llm analysis failed for {Path}, continuing without analysis", document.OriginalPath);
         }

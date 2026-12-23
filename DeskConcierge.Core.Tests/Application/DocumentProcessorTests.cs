@@ -21,6 +21,7 @@ public class DocumentProcessorTests
         await processor.ProcessAsync(document.Id);
 
         Assert.Equal(DocumentStatus.Done, document.Status);
+        Assert.NotNull(document.ProcessingStartedAt);
         Assert.Equal("DE89370400440532013000", document.Iban);
         Assert.Equal("Stadtwerke Musterstadt", document.Sender);
         Assert.True(document.ActionRequired);
@@ -38,6 +39,18 @@ public class DocumentProcessorTests
 
         Assert.Equal(DocumentStatus.Done, document.Status);
         Assert.Null(document.Sender);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_AnalyzerTimesOut_StillMarksDone()
+    {
+        var document = new Document("/inbox/scan.pdf", "hash-1");
+        var repository = new FakeRepository(document);
+        var processor = CreateProcessor(repository, new FakeOcrEngine(), new TimeoutAnalyzer());
+
+        await processor.ProcessAsync(document.Id);
+
+        Assert.Equal(DocumentStatus.Done, document.Status);
     }
 
     [Theory]
@@ -134,6 +147,9 @@ public class DocumentProcessorTests
 
         public Task DeleteAsync(Document document, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
+
+        public Task<IReadOnlyList<Document>> ReadSidecarsAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Document>>(Array.Empty<Document>());
     }
 
     private sealed class FakeOcrEngine : IOcrEngine
@@ -178,5 +194,11 @@ public class DocumentProcessorTests
                 throw new InvalidOperationException("model down");
             return Task.FromResult(_analysis);
         }
+    }
+
+    private sealed class TimeoutAnalyzer : IDocumentAnalyzer
+    {
+        public Task<DocumentAnalysis?> AnalyzeAsync(string ocrText, IReadOnlyList<string> knownSenders, CancellationToken cancellationToken = default)
+            => throw new TaskCanceledException("timeout");
     }
 }

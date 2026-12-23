@@ -39,6 +39,7 @@ builder.Services.AddScoped<DocumentProcessor>();
 builder.Services.AddSingleton<DocumentQueue>();
 builder.Services.AddHostedService<DocumentProcessingWorker>();
 builder.Services.AddScoped<DocumentReprocessor>();
+builder.Services.AddScoped<DatabaseRebuilder>();
 
 var language = builder.Configuration["Language"]?.ToLowerInvariant() == "en" ? "en" : "de";
 
@@ -59,6 +60,12 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<DeskConciergeDbContext>();
     db.Database.Migrate();
+
+    if (!db.Documents.Any())
+    {
+        var rebuilder = scope.ServiceProvider.GetRequiredService<DatabaseRebuilder>();
+        await rebuilder.RebuildAsync();
+    }
 }
 
 if (app.Environment.IsDevelopment())
@@ -105,6 +112,7 @@ app.MapGet("/api/documents", async (IDocumentRepository repository, Cancellation
         d.ContentHash,
         Status = d.Status.ToString().ToLowerInvariant(),
         d.ErrorCode,
+        d.ProcessingStartedAt,
         d.OcrConfidence,
         d.Iban,
         d.Date,
@@ -121,11 +129,23 @@ app.MapGet("/api/documents", async (IDocumentRepository repository, Cancellation
     return Results.Ok(summaries);
 });
 
-// re-run the pipeline on leftovers still sitting in the inbox (predate the archive stage)
+// run everything through ocr + llm again, e.g. after switching the model
 app.MapPost("/api/documents/reprocess", async (DocumentReprocessor reprocessor, CancellationToken ct) =>
 {
-    var count = await reprocessor.ReprocessInboxAsync(ct);
-    return Results.Ok(new { reprocessed = count });
+    var count = await reprocessor.ReprocessAllAsync(ct);
+    return Results.Ok(new { queued = count });
+});
+
+app.MapPost("/api/documents/{id:guid}/reprocess", async (Guid id, DocumentReprocessor reprocessor, CancellationToken ct) =>
+{
+    var queued = await reprocessor.ReprocessAsync(id, ct);
+    return queued ? Results.Accepted() : Results.NotFound();
+});
+
+app.MapPost("/api/documents/rebuild", async (DatabaseRebuilder rebuilder, CancellationToken ct) =>
+{
+    var added = await rebuilder.RebuildAsync(ct);
+    return Results.Ok(new { added });
 });
 
 app.MapGet("/api/documents/{id:guid}", async (Guid id, IDocumentRepository repository, CancellationToken ct) =>
@@ -141,6 +161,7 @@ app.MapGet("/api/documents/{id:guid}", async (Guid id, IDocumentRepository repos
             document.ContentHash,
             Status = document.Status.ToString().ToLowerInvariant(),
             document.ErrorCode,
+            document.ProcessingStartedAt,
             document.OcrConfidence,
             document.OcrText,
             document.Iban,

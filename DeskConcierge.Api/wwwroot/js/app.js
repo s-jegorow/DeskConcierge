@@ -48,6 +48,8 @@ const TEXTS = {
     noText: "Kein Text erkannt.",
     copy: "Kopieren",
     delete: "Löschen",
+    reprocess: "Neu analysieren",
+    reprocessFailed: "Neu analysieren fehlgeschlagen",
     removeAction: "Handlungsbedarf entfernen",
     saveFailed: "Speichern fehlgeschlagen",
     confirmDelete: "Wirklich löschen?",
@@ -107,6 +109,8 @@ const TEXTS = {
     noText: "No text recognized.",
     copy: "Copy",
     delete: "Delete",
+    reprocess: "Analyze again",
+    reprocessFailed: "Could not start analysis",
     removeAction: "Remove action required",
     saveFailed: "Saving failed",
     confirmDelete: "Really delete?",
@@ -204,6 +208,7 @@ function mapDoc(d) {
     ocrText: d.ocrText || "",
     status: d.status || "done",
     errorCode: d.errorCode || null,
+    processingStartedAt: d.processingStartedAt || null,
     fileName: (d.originalPath || "").split(/[\\/]/).pop().replace(/^[0-9a-f]{32}_/, "")
   };
 }
@@ -222,7 +227,8 @@ function elapsedHtml(since) {
 
 function statusMeta(doc) {
   if (doc.status === "pending") return esc(t("queued"));
-  if (doc.status === "processing") return `${esc(t("processing"))} ${elapsedHtml(Date.parse(doc.created))}`;
+  // count from the start of this run, not the upload, otherwise reprocessing time is messed up
+  if (doc.status === "processing") return `${esc(t("processing"))} ${elapsedHtml(Date.parse(doc.processingStartedAt ?? doc.created))}`;
   if (doc.status === "failed") return `<span class="pending-error">${esc(errorTextFor(doc.errorCode))}</span>`;
   return `${esc(doc.type)} &middot; ${esc(doc.dateDisplay)}`;
 }
@@ -369,6 +375,7 @@ function renderList(filtered) {
 }
 
 const COPY_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const REFRESH_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`;
 const TRASH_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
 const CHECK_ICON = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
 
@@ -393,6 +400,15 @@ function originalView(doc) {
 
 function deleteButtonHtml() {
   return `<button class="delete-btn" title="${esc(t("delete"))}" aria-label="${esc(t("delete"))}">${TRASH_ICON}</button>`;
+}
+
+function reprocessButtonHtml() {
+  return `<button class="reprocess-btn" title="${esc(t("reprocess"))}" aria-label="${esc(t("reprocess"))}">${REFRESH_ICON}</button>`;
+}
+
+function wireReprocessButton(panel, doc) {
+  const btn = panel.querySelector(".reprocess-btn");
+  if (btn) btn.addEventListener("click", () => reprocessDocument(doc.id));
 }
 
 function wireDeleteButton(panel, doc) {
@@ -422,7 +438,10 @@ function renderBusyDetail(doc) {
           <div class="detail-sender">${esc(doc.fileName)}</div>
           <div class="detail-type-date">${statusMeta(doc)}</div>
         </div>
-        ${deleteButtonHtml()}
+        <div class="detail-actions">
+          ${doc.status === "failed" ? reprocessButtonHtml() : ""}
+          ${deleteButtonHtml()}
+        </div>
       </div>
     </div>
 
@@ -430,6 +449,7 @@ function renderBusyDetail(doc) {
       ${originalView(doc)}
     </div>
   `;
+  wireReprocessButton(panel, doc);
   wireDeleteButton(panel, doc);
 }
 
@@ -479,7 +499,10 @@ function renderDetail(doc) {
           <div class="detail-sender">${esc(doc.sender)}</div>
           <div class="detail-type-date">${esc(doc.type)} &middot; ${esc(t("received"))} ${esc(doc.dateDisplay)}</div>
         </div>
-        ${deleteButtonHtml()}
+        <div class="detail-actions">
+          ${reprocessButtonHtml()}
+          ${deleteButtonHtml()}
+        </div>
       </div>
       ${actionHtml}
     </div>
@@ -513,6 +536,7 @@ function renderDetail(doc) {
   const actionBtn = panel.querySelector("[data-action]");
   actionBtn.addEventListener("click", () => setActionRequired(doc.id, actionBtn.dataset.action === "true"));
 
+  wireReprocessButton(panel, doc);
   wireDeleteButton(panel, doc);
 
   panel.querySelectorAll(".copy-btn").forEach(btn =>
@@ -578,6 +602,15 @@ async function setActionRequired(id, value) {
   });
   if (!response.ok) {
     setStatus(t("saveFailed"));
+    return;
+  }
+  await loadDocuments();
+}
+
+async function reprocessDocument(id) {
+  const response = await fetch(`/api/documents/${encodeURIComponent(id)}/reprocess`, { method: "POST" });
+  if (!response.ok) {
+    setStatus(t("reprocessFailed"));
     return;
   }
   await loadDocuments();

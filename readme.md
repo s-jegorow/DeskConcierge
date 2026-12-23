@@ -43,6 +43,13 @@ everything lives in `DeskConcierge.Api/appsettings.json`:
 - `Ocr`: tesseract languages (`deu+eng`) and the dpi pdfs get rasterized at
 - `Storage` + `ConnectionStrings`: where inbox, archive and the sqlite db live, all under `data/` by default
 
+## maintenance
+
+- `POST /api/documents/rebuild`: rebuilds the db from the json sidecars in `data/store/`. happens on its own at startup
+  when the db is empty
+- `POST /api/documents/reprocess`: runs every finished or failed doc through ocr + llm again, e.g. after switching
+  the model. single docs can be re-run from the ui
+
 ## tests
 
 ```
@@ -53,7 +60,5 @@ xUnit. no running model needed, the LLM and OCR are faked.
 
 ## todo
 
-- reprocessing for already-archived docs (currently only re-runs the pipeline on inbox leftovers, not files already filed into `data/store/`)
 - image preprocessing: straighten/crop a crooked phone photo into a clean scan
-- rebuild the db from the json sidecars
 - ui improvements + maybe a logo

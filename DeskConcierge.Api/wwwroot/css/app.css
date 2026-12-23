@@ -346,7 +346,13 @@ body {
   justify-content: space-between;
   gap: 16px;
 }
-.delete-btn {
+.detail-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 4px;
+}
+.delete-btn,
+.reprocess-btn {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -362,7 +368,8 @@ body {
   border-radius: var(--radius);
   cursor: pointer;
 }
-.delete-btn:hover {
+.delete-btn:hover,
+.reprocess-btn:hover {
   color: var(--text);
   background: var(--bg-row-hover);
 }

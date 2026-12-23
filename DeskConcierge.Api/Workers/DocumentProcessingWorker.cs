@@ -39,7 +39,7 @@ public sealed class DocumentProcessingWorker : BackgroundService
                     var processor = scope.ServiceProvider.GetRequiredService<DocumentProcessor>();
                     await processor.ProcessAsync(documentId, stoppingToken);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
                     _logger.LogError(ex, "worker failed on document {Id}", documentId);
                 }

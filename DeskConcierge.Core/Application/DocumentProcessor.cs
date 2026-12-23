@@ -42,7 +42,7 @@ public sealed class DocumentProcessor
             _logger.LogError(ex, "ocr failed for {Id}", document.Id);
             document.MarkFailed(ex.Error == OcrError.Unavailable ? "ocr_unavailable" : "ocr_failed");
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError(ex, "processing failed for {Id}", document.Id);
             document.MarkFailed("processing_failed");

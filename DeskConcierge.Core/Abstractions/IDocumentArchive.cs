@@ -10,4 +10,6 @@ public interface IDocumentArchive
     Task UpdateSidecarAsync(Document document, CancellationToken cancellationToken = default);
 
     Task DeleteAsync(Document document, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Document>> ReadSidecarsAsync(CancellationToken cancellationToken = default);
 }
