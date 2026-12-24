@@ -26,6 +26,9 @@ namespace DeskConcierge.Infrastructure.Migrations
                     b.Property<bool?>("ActionRequired")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("ActionRequiredManual")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Amount")
                         .HasColumnType("TEXT");
 

@@ -28,6 +28,7 @@ public sealed class Document
     public string? DocumentType { get; private set; }
     public string? Summary { get; private set; }
     public bool? ActionRequired { get; private set; }
+    public bool ActionRequiredManual { get; private set; }
     public string? AppointmentsJson { get; private set; }
 
     public Document(string originalPath, string contentHash)
@@ -106,6 +107,7 @@ public sealed class Document
     public void SetActionRequired(bool actionRequired)
     {
         ActionRequired = actionRequired;
+        ActionRequiredManual = true;
     }
 
     public void ApplyAnalysis(DocumentAnalysis analysis)
@@ -113,7 +115,8 @@ public sealed class Document
         Sender = analysis.Sender;
         DocumentType = analysis.DocumentType;
         Summary = analysis.Summary;
-        ActionRequired = analysis.ActionRequired;
+        if (!ActionRequiredManual)
+            ActionRequired = analysis.ActionRequired;
         AppointmentsJson = analysis.Appointments.Count > 0
             ? JsonSerializer.Serialize(analysis.Appointments)
             : null;

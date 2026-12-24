@@ -35,4 +35,17 @@ public class DocumentTests
     {
         Assert.Throws<ArgumentException>(() => new Document("/inbox/scan-001.pdf", hash!));
     }
+
+    [Fact]
+    public void ApplyAnalysis_KeepsManualActionRequired()
+    {
+        var analysis = new DocumentAnalysis("Amt", "Bescheid", "Info.", new List<Appointment>(), true);
+        var document = new Document("/inbox/scan-001.pdf", "abc123");
+        document.ApplyAnalysis(analysis);
+        document.SetActionRequired(false);
+
+        document.ApplyAnalysis(analysis);
+
+        Assert.False(document.ActionRequired);
+    }
 }

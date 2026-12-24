@@ -45,6 +45,7 @@ public sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         builder.Property(d => d.DocumentType);
         builder.Property(d => d.Summary);
         builder.Property(d => d.ActionRequired);
+        builder.Property(d => d.ActionRequiredManual);
         builder.Property(d => d.AppointmentsJson);
     }
 }

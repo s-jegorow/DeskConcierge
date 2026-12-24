@@ -112,8 +112,8 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
             document.ApplyAnalysis(new DocumentAnalysis(analysis.Sender, analysis.Type, analysis.Summary ?? string.Empty,
                 analysis.Appointments, analysis.ActionRequired ?? false));
         }
-        if (analysis.ActionRequired is bool actionRequired)
-            document.SetActionRequired(actionRequired);
+        if (analysis.ActionRequiredManual)
+            document.SetActionRequired(analysis.ActionRequired ?? false);
 
         document.MarkDone();
         return document;
@@ -163,6 +163,7 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
                 Type = document.DocumentType,
                 Summary = document.Summary,
                 ActionRequired = document.ActionRequired,
+                ActionRequiredManual = document.ActionRequiredManual,
                 Appointments = document.GetAppointments().ToList()
             }
         };
@@ -205,6 +206,7 @@ public sealed class FileSystemDocumentArchive : IDocumentArchive
         public string? Type { get; set; }
         public string? Summary { get; set; }
         public bool? ActionRequired { get; set; }
+        public bool ActionRequiredManual { get; set; }
         public List<Appointment> Appointments { get; set; } = new();
     }
 }

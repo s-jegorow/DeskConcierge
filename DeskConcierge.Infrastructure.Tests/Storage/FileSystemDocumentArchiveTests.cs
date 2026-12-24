@@ -193,4 +193,32 @@ public class FileSystemDocumentArchiveTests
             store.Delete(true);
         }
     }
+
+    [Fact]
+    public async Task ReadSidecarsAsync_KeepsManualActionRequired()
+    {
+        var inbox = Directory.CreateTempSubdirectory();
+        var store = Directory.CreateTempSubdirectory();
+        var source = Path.Combine(inbox.FullName, "scan.png");
+        await File.WriteAllTextAsync(source, "fake image bytes");
+
+        var document = new Document(source, "f1b2c3d4e5f6aaaa0000000000000000000000000000000000000000000000ff");
+        document.ApplyAnalysis(new DocumentAnalysis("Amt", "Bescheid", "Info.", new List<Appointment>(), true));
+        document.SetActionRequired(false);
+        var archive = new FileSystemDocumentArchive(new StorageOptions { StorePath = store.FullName }, NullLogger<FileSystemDocumentArchive>.Instance);
+        await archive.FileAsync(document);
+
+        try
+        {
+            var restored = Assert.Single(await archive.ReadSidecarsAsync());
+
+            Assert.False(restored.ActionRequired);
+            Assert.True(restored.ActionRequiredManual);
+        }
+        finally
+        {
+            inbox.Delete(true);
+            store.Delete(true);
+        }
+    }
 }
